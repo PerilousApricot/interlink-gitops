@@ -1,0 +1,7 @@
+# secrets never belong in this repo (munge.key, tokens, kubeconfigs)
+*.key
+*.pem
+kubeconfig*
+.DS_Store
+*.sif
+*.tgz

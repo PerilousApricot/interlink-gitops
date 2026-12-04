@@ -1,0 +1,28 @@
+[Unit]
+Description=interLink SLURM sidecar plugin
+Documentation=https://github.com/interlink-hq/interlink-slurm-plugin
+After=network-online.target
+
+[Service]
+Type=simple
+User=mltfpilot
+Group=mltfpilot
+Environment=SLURMCONFIGPATH=/etc/interlink/SlurmConfig.yaml
+# Required: materialize exported configmaps/secrets directly into the (CephFS)
+# job dir instead of reconstructing them from env vars inside the job.
+# Without this, apptainer binds of projected volumes fail: exit 255.
+Environment=SHARED_FS=true
+ExecStart=/usr/local/bin/interlink-sidecar-slurm
+Restart=always
+RestartSec=5
+# The sidecar shells out to sbatch/scancel; give it sane limits, not the
+# whole box. Raise LimitNOFILE if job count grows.
+LimitNOFILE=65536
+NoNewPrivileges=true
+# ProtectHome only covers /root,/home,/run/user — CephFS under /mnt is untouched.
+ProtectHome=read-only
+# If you later add ProtectSystem=strict, add:
+#   ReadWritePaths=/mnt/ceph/home/mltfpilot
+
+[Install]
+WantedBy=multi-user.target

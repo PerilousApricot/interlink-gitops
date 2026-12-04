@@ -1,0 +1,32 @@
+# interLink SLURM sidecar — prod config (site: submit-01.example.org)
+# Install location: /etc/interlink/SlurmConfig.yaml (system variant — the
+# default SLURMCONFIGPATH) or ~/.config/interlink/SlurmConfig.yaml (user
+# variant — its unit sets SLURMCONFIGPATH, so the /etc default is unused).
+# Verify the sbatch/scancel/squeue/sinfo and apptainer paths on the real box:
+#   command -v sbatch scancel squeue sinfo apptainer
+SidecarPort: "4001"
+Socket: ""
+SbatchPath: "/usr/bin/sbatch"
+ScancelPath: "/usr/bin/scancel"
+SqueuePath: "/usr/bin/squeue"
+SinfoPath: "/usr/bin/sinfo"
+CommandPrefix: ""
+ImagePrefix: "docker://"
+SingularityPath: "/usr/bin/apptainer"
+SingularityPrefix: ""
+# NEVER leave this an empty list: [] silently becomes ["--nv","--no-eval","--containall"]
+# (plugin func.go:194) and injects GPU devices into every job.
+SingularityDefaultOptions:
+  - "--no-eval"
+  - "--containall"
+ExportPodData: true
+# CephFS home — mounted at this same path on the submit host and every compute node,
+# and jobs run as mltfpilot so ownership just works. Survives plugin restarts
+# (job-state recovery reads it) — never tmpfs, never wipe it on deploys.
+DataRootFolder: "/mnt/ceph/home/mltfpilot/.interlink/jobs/"
+Namespace: "vk"
+Tsocks: false
+BashPath: "/bin/bash"
+VerboseLogging: false
+ErrorsOnlyLogging: false
+EnableProbes: true

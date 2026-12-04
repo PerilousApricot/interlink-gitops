@@ -1,0 +1,66 @@
+# Auto-approve the virtual-kubelet kubelet-serving CSRs.
+# Every time the interLink VK pod (re)starts it requests a fresh serving
+# cert via a Pending CSR; without approval the node goes NotReady-ish and
+# kubectl logs/exec on SLURM pods silently fail. In the demo we approved by
+# hand — in prod run this.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: interlink-csr-approver
+  namespace: interlink
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: interlink-csr-approver
+rules:
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests/approval"]
+    verbs: ["update"]
+  - apiGroups: ["certificates.k8s.io"]
+    resourceNames: ["kubernetes.io/kubelet-serving"]
+    resources: ["signers"]
+    verbs: ["approve"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: interlink-csr-approver
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: interlink-csr-approver
+subjects:
+  - kind: ServiceAccount
+    name: interlink-csr-approver
+    namespace: interlink
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: interlink-csr-approver
+  namespace: interlink
+spec:
+  schedule: "* * * * *"          # every minute
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          serviceAccountName: interlink-csr-approver
+          restartPolicy: Never
+          containers:
+            - name: approver
+              image: alpine/k8s:1.31.13   # bitnami/kubectl is DEAD upstream (catalog purged) — do not use
+              command: ["/bin/sh", "-c"]  # sh, not bash: guaranteed on alpine; script needs no bash-isms
+              args:
+                - |
+                  set -eu
+                  pending=$(kubectl get csr -o go-template='{{range .items}}{{if and (not .status.conditions) (eq .spec.signerName "kubernetes.io/kubelet-serving") (eq .spec.username "system:serviceaccount:interlink:interlink-slurm-node")}}{{.metadata.name}}{{"\n"}}{{end}}{{end}}')
+                  for csr in $pending; do
+                    echo "approving $csr"
+                    kubectl certificate approve "$csr"
+                  done

@@ -1,0 +1,67 @@
+# interLink SLURM sidecar as an in-cluster plugin image (chart plugin.enabled mode)
+#
+# Base: Rocky 9 — matches the site OS family. The SLURM CLIENT MUST MATCH the
+# controller line (site runs 25.11.8; SLURM user commands are only compatible
+# within ~1 release), and no el9 binary repo ships 25.x — so stage 1 builds
+# the official SchedMD tarball into RPMs (site-runbook method: EPEL + CRB +
+# rpmbuild -ta) and stage 2 installs the client RPM only.
+#
+# The container must contain: the sidecar binary (static Go), the SLURM
+# *client* tools it shells out to (sbatch/scancel/squeue/sinfo), and a munge
+# client + munged (the sidecar's uid is what munge signs; it must be the
+# SLURM account's uid — see entrypoint.sh). apptainer is NOT needed here;
+# it runs on the compute nodes.
+#
+# slurm.conf + munge.key are NOT baked in — mounted at runtime from
+# SealedSecret (see ../../manifests/sealed/ + ../../secrets/README.md).
+#
+# build:  docker build -f Containerfile -t ghcr.io/PERILOUSAPRICOT/interlink-gitops/sidecar-slurm:0.6.3 .
+# rebuild when interlink releases a new sidecar OR when the site's
+# `scontrol -V` moves off the SLURM_VERSION line below.
+
+ARG SLURM_VERSION=25.11.8
+
+# ---------- stage 1: build SLURM client RPMs from SchedMD source ----------
+FROM rockylinux:9 AS slurm-build
+ARG SLURM_VERSION
+RUN dnf -y install dnf-plugins-core epel-release \
+ && dnf config-manager --set-enabled crb \
+ && dnf -y install rpm-build wget tar bzip2 gcc make autoconf automake patch \
+      munge-devel munge-libs pam-devel perl-Switch perl-ExtUtils-MakeMaker \
+      perl-devel readline-devel pmix pmix-devel hdf5 hdf5-devel lua lua-devel \
+      rrdtool-devel openssl openssl-devel libssh2-devel hwloc hwloc-devel \
+      ncurses-devel man2html http-parser-devel json-c-devel zlib-devel mariadb-devel \
+ && dnf clean all
+# slurm.spec's Source0 resolves by FILENAME — the tarball must keep the
+# canonical slurm-<version>.tar.bz2 name or rpmbuild aborts.
+RUN wget -q "https://download.schedmd.com/slurm/slurm-${SLURM_VERSION}.tar.bz2" -O "/tmp/slurm-${SLURM_VERSION}.tar.bz2" \
+ && rpmbuild -ta "/tmp/slurm-${SLURM_VERSION}.tar.bz2"
+
+# ---------- stage 2: minimal runtime ----------
+FROM rockylinux:9
+ARG SIDECAR_VERSION=0.6.3
+ARG CHECKSUMS=https://github.com/interlink-hq/interlink-slurm-plugin/releases/download/${SIDECAR_VERSION}/checksums.txt
+ARG ASSET=interlink-sidecar-slurm_Linux_x86_64
+
+COPY --from=slurm-build /root/rpmbuild/RPMS/x86_64/slurm-25*.x86_64.rpm /tmp/rpms/
+# NOTE: don't `dnf install curl` on rocky — base ships curl-minimal and the
+# full curl conflicts; curl-minimal downloads fine. util-linux/tar already in.
+RUN dnf -y install dnf-plugins-core epel-release \
+ && dnf -y install /tmp/rpms/*.rpm munge munge-libs shadow-utils \
+ && rm -rf /tmp/rpms /var/cache/dnf \
+ && (getent passwd slurm >/dev/null || useradd -r -M -N -s /sbin/nologin slurm) \
+ && test -x /usr/bin/sbatch && test -x /usr/bin/scancel && test -x /usr/bin/squeue && test -x /usr/bin/sinfo
+
+RUN curl -fL -o /tmp/sidecar "https://github.com/interlink-hq/interlink-slurm-plugin/releases/download/${SIDECAR_VERSION}/${ASSET}" \
+ && echo "$(curl -fsSL "$CHECKSUMS" | awk -v a="$ASSET" '$2==a{print $1}')  /tmp/sidecar" | sha256sum -c - \
+ && install -m 0755 /tmp/sidecar /usr/local/bin/interlink-sidecar-slurm \
+ && rm /tmp/sidecar
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod 0755 /entrypoint.sh
+
+# starts as root (munged needs to own its state + drop privs); entrypoint
+# drops to the SLURM user before exec'ing the sidecar.
+USER 0
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["/usr/local/bin/interlink-sidecar-slurm"]

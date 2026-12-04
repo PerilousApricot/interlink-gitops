@@ -1,0 +1,38 @@
+# App-of-apps root — the ONE manifest you apply by hand.
+#
+#   argocd app create -f root/root-app.yaml     (or: kubectl apply -f root/)
+#
+# Everything under apps/ is then created and synced by ArgoCD itself. To add
+# a component: drop an Application manifest into apps/ and sync the root app.
+# WARNING: with `automated.prune` on, DELETING a file under apps/ tears down
+# that whole child app including its Helm release. Move it to
+# apps-disabled/ instead of deleting.
+#
+# Rename this repo → update the repoURL here AND in every file under apps/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: interlink-platform
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+    targetRevision: main
+    path: apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      backoff:
+        duration: 5s
+        factor: 2
+        maxSteps: 5
+    # WEEK ONE: sync by hand (argocd app sync interlink-platform) so every
+    # child change is a conscious act. After the smoke test passes (README):
+    # automated:
+    #   prune: true
+    #   selfHeal: true

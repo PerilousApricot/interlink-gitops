@@ -1,0 +1,66 @@
+# Child app: the interLink virtual node (interLink API + virtual-kubelet in
+# one pod) + the CSR auto-approver the chart doesn't ship.
+#
+# Multi-source app (ArgoCD >= 2.6; NO OCI needed):
+#   1. this git repo, ref `values`  -> environments/prod/interlink-values.yaml
+#   2. this git repo, dir source    -> manifests/csr-approver.yaml only
+#      (`include` keeps the dir source from trying to apply any values.yaml)
+#   3. upstream HELM REPO (github pages) -> interlink chart 0.6.2; verified
+#      byte-identical to the OCI-published chart. ArgoCD's OCI source handling
+#      is fussier — use the https helm repo. Component images are pinned to
+#      0.6.3 inside the values file: bump chart + images + sidecar TOGETHER
+#      (the "version triple", see README).
+#
+# valueFiles ref syntax: `$values/<path>` with a SLASH — the `$values:<path>`
+# colon form passes API validation but misparses and fails sync with
+# `"<ref>:<path>" is not one of the available sources`.
+#
+# Health-check note: after any VK pod restart the node flips NotReady for up
+# to ~1 min until the csr-approver CronJob runs, so this app can briefly show
+# Degraded. Alert on interlink-slurm-node NotReady > 5 min, not > 1 min.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: interlink
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    # values source (referenced by the helm source below via $values/)
+    - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+      targetRevision: main
+      ref: values
+    # plain manifests the chart doesn't ship: CSR approver (+ the real
+    # SealedSecret once it exists). Example/template files named
+    # *.example.yaml are excluded.
+    - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+      targetRevision: main
+      path: manifests
+      directory:
+        recurse: true
+        exclude: '*.example.yaml'
+    # the virtual node itself
+    - repoURL: https://interlink-hq.github.io/interlink-helm-chart/
+      chart: interlink
+      targetRevision: 0.6.2
+      helm:
+        releaseName: interlink
+        valueFiles:
+          - $values/environments/prod/interlink-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: interlink
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      backoff:
+        duration: 5s
+        factor: 2
+        maxSteps: 5
+    # WEEK ONE: manual sync. When the smoke test passes, flip this on — note
+    # selfHeal:true then reverts any live drift on the pinned images to git,
+    # which is exactly the point.
+    # automated:
+    #   prune: true
+    #   selfHeal: true

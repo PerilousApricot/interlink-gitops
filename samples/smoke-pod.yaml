@@ -1,0 +1,31 @@
+# Bring-up smoke test for the virtual node. No ingress/DNS needed — this only
+# proves pod -> SLURM job -> apptainer -> logs -> scancel.
+#   kubectl apply -f samples/smoke-pod.yaml
+#   kubectl get pod interlink-smoke -o wide        # NODE = interlink-slurm-node
+#   squeue -u mltfpilot                            # job appears on submit host
+#   kubectl logs interlink-smoke                   # needs approved VK CSR
+#   kubectl delete pod interlink-smoke             # -> scancel on SLURM side
+#
+# Two chart-independent facts virtual-node pods must respect (both are
+# chart defaults, not k8s ones):
+#   - explicit cpu/memory LIMITS (else: 1 CPU / 1 MiB)
+#   - explicit `command` (apptainer ignores image entrypoints)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: interlink-smoke
+  labels:
+    app.kubernetes.io/part-of: interlink-smoke
+spec:
+  nodeName: interlink-slurm-node
+  restartPolicy: Never
+  tolerations:
+    - key: virtual-node.interlink/no-schedule
+      operator: Exists
+  containers:
+    - name: busybox
+      image: docker.io/library/busybox:1.36
+      command: ["sh", "-c", "echo hello from SLURM: $(hostname); sleep 60"]
+      resources:
+        requests: {cpu: "1", memory: 64Mi}
+        limits: {cpu: "1", memory: 64Mi}

@@ -1,0 +1,28 @@
+# interLink SLURM sidecar — USER-level unit (no root installs needed).
+# Install as ~/.config/systemd/user/interlink-sidecar.service, run as mltfpilot.
+# Requires linger so it survives logout/boot without an active session:
+#   loginctl enable-linger mltfpilot   (needs root if polkit denies it)
+[Unit]
+Description=interLink SLURM sidecar (user-level)
+Documentation=https://github.com/interlink-hq/interlink-slurm-plugin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# %h = mltfpilot home = /mnt/ceph/home/mltfpilot (CephFS)
+Environment=SLURMCONFIGPATH=%h/.config/interlink/SlurmConfig.yaml
+# Materialize exported configmaps/secrets directly into the (CephFS) job dir
+# instead of reconstructing them from env vars inside the job. Without this,
+# apptainer binds of projected volumes fail: exit 255.
+Environment=SHARED_FS=true
+ExecStart=%h/.local/bin/interlink-sidecar-slurm
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+NoNewPrivileges=true
+# NOTE: no ProtectHome= here on purpose — %h IS the data root
+# (DataRootFolder lives under it); read-only-protecting it would break the sidecar.
+
+[Install]
+WantedBy=default.target

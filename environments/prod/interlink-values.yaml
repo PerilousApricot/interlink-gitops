@@ -1,0 +1,163 @@
+# interLink helm values — prod site: submit-01.example.org
+# Chart: interlink 0.6.2 from the https helm repo
+# https://interlink-hq.github.io/interlink-helm-chart/ (pinned by
+# apps/interlink.yaml). Component images pinned to 0.6.3 below — bump
+# chart + images + sidecar TOGETHER ("version triple", see README).
+# Tunnel: STOCK ingress path (chart-bundled nginx template). DNS:
+# *.k8s.vampire must resolve to the private ingress IP.
+
+nodeName: interlink-slurm-node
+
+interlink:
+  enabled: true
+  image: ghcr.io/interlink-hq/interlink/interlink:0.6.3   # pinned, see virtualNode.image note
+  address: "http://localhost"
+  port: 3000
+  pluginEndpoint:
+    # The sidecar runs AS A SIDECAR CONTAINER in this same pod (plugin.enabled
+    # below) — shared network namespace, so localhost is correct and nothing is
+    # exposed anywhere. (Fallback mode: point this at a submit-host sidecar.)
+    url: "http://localhost"
+    port: "4001"
+  logging:
+    verboseLogging: false
+
+# The sidecar runs in-cluster (you control k8s, not SLURM): the chart injects
+# a `plugin` container into the virtual-node pod. It needs three things
+# mounted, all delivered by GitOps:
+#   /var/secrets/munge/munge.key  <- SealedSecret (manifests/sealed/, see secrets/README.md)
+#   /etc/slurm/slurm.conf         <- same SealedSecret (private hostnames stay sealed)
+#   /mnt/ceph (shared FS)         <- hostPath here: the k8s node running this
+#       pod MUST mount the site's shared FS at the SAME PATH the compute nodes
+#       use. Replace with a CephFS CSI volume if you'd rather not hostPath.
+# Image build: plugin-image/ (SLURM+munge clients + pinned sidecar binary).
+plugin:
+  enabled: true
+  image: ghcr.io/perilousapricot/interlink-gitops/sidecar-slurm:0.6.3
+  # starts root to bootstrap munged, then runuser-drops to SLURM_UID (verified
+  # in unit test: sidecar process runs as the SLURM uid munge will sign)
+  privileged: true
+  command: ["/entrypoint.sh"]
+  args: ["/usr/local/bin/interlink-sidecar-slurm"]
+  envs:
+    - name: SLURMCONFIGPATH
+      value: /etc/interlink/plugin.yaml
+    - name: SHARED_FS
+      value: "true"          # mandatory for configmap/secret/projected mounts
+    - name: SLURM_USER
+      value: "mltfpilot"
+    - name: SLURM_UID
+      value: "9228"          # mltfpilot's uid as the cluster knows it
+  # SlurmConfig.yaml, mounted at /etc/interlink/plugin.yaml. Kept in sync with
+  # submit-host/SlurmConfig.yaml (fallback variant); edit BOTH or symlink later.
+  config: |
+    SidecarPort: "4001"
+    Socket: ""
+    SbatchPath: "/usr/bin/sbatch"
+    ScancelPath: "/usr/bin/scancel"
+    SqueuePath: "/usr/bin/squeue"
+    SinfoPath: "/usr/bin/sinfo"
+    CommandPrefix: ""
+    ImagePrefix: "docker://"
+    SingularityPath: "/usr/bin/apptainer"
+    SingularityPrefix: ""
+    # NEVER leave this an empty list: [] silently becomes
+    # ["--nv","--no-eval","--containall"] and injects GPU flags.
+    SingularityDefaultOptions:
+      - "--no-eval"
+      - "--containall"
+    ExportPodData: true
+    DataRootFolder: "/mnt/ceph/home/mltfpilot/.interlink/jobs/"
+    Namespace: "vk"
+    Tsocks: false
+    BashPath: "/bin/bash"
+    VerboseLogging: false
+    ErrorsOnlyLogging: false
+    EnableProbes: true
+  extraVolumeMounts:
+    - name: munge-key
+      mountPath: /var/secrets/munge
+      readOnly: true
+    - name: slurm-conf
+      mountPath: /etc/slurm
+      readOnly: true
+    - name: shared-fs
+      mountPath: /mnt/ceph
+
+extraVolumes:
+  - name: munge-key
+    secret:
+      secretName: interlink-slurm-secrets   # materialized by the SealedSecret
+      defaultMode: 0400
+      items:
+        - key: munge.key
+          path: munge.key
+  - name: slurm-conf
+    secret:
+      secretName: interlink-slurm-secrets
+      items:
+        - key: slurm.conf
+          path: slurm.conf
+  - name: shared-fs
+    hostPath:
+      path: /mnt/ceph           # site CephFS, same path as compute nodes
+      type: Directory
+
+virtualNode:
+  # PINNED component images (chart 0.6.2 defaults these to :latest — do NOT
+  # rely on that in prod: a pod restart would silently pull newer components
+  # while the sidecar stays 0.6.3). Chart 0.6.2 + components 0.6.3 + sidecar
+  # 0.6.3 is the matched, E2E-verified triple (all released 2026-11-16).
+  # Upgrade rule: bump all three together.
+  image: ghcr.io/interlink-hq/interlink/virtual-kubelet-inttw:0.6.3
+  resources:
+    # Advertised capacity of the virtual node = what the k8s scheduler
+    # believes. Sized from the ACTUAL dev-cluster slurm.conf (non-GPU
+    # partitions): batch(4+2+2+2+2+2+12=26 cpu) + interactive-only cn141(2)
+    # = 28 cpu; ~186 GiB summed over vm-dev-v3-cn, cn130/131/140/142/143,
+    # cn1201, cn141. GPU partitions (gpu0206, dgx02) are excluded — jobs
+    # without a partition annotation land on `batch` (Default=YES).
+    # EnforcePartLimits=ALL means oversizing here = jobs pend forever;
+    # re-check with `sinfo -o "%D %P %c %m"` after any site change.
+    CPUs: 28
+    memGiB: 186
+    pods: 100
+  network:
+    enableTunnel: true
+    # Each exposed-port pod gets ingress host <svc>-<namespace>.k8s.vampire
+    # (e.g. vllm-cpu-default-shadow.k8s.vampire). Needs the wildcard record:
+    #   *.k8s.vampire  A  <private ingress IP>
+    wildcardDNS: "k8s.vampire"
+    # Bundled template ships class "nginx". If your controller is traefik set
+    # templateType: "traefik" instead (the chart carries that variant too).
+    templateType: "nginx"
+    # Private network: plain ws over ingress :80, guarded by wstunnel's random
+    # upgrade-path password (--restrict-http-upgrade-path-prefix). If you later
+    # enable ingressTLS, the wstunnel command below must dial wss://:443 — the
+    # stock default silently stays ws//:80.
+    ingressTLS: false
+    # Stock default downloads wstunnel from GitHub into EVERY job's workdir on
+    # every run. This variant caches it under mltfpilot's home — which is
+    # CephFS — so the cluster downloads it once, ever. Compute nodes still need
+    # first-run egress to github.com; if they never have egress, pre-stage
+    # ~/.cache/interlink/wstunnel-v10.4.4/wstunnel in the home yourself.
+    #
+    # PITFALL (validated twice in demo): the API Go-Sprintf's this string with
+    # exactly 3 verbs (randomPassword, -R forward spec, ingress-endpoint host).
+    # A command that doesn't consume all three emits a literal "%!(EXTRA ...)"
+    # line into the generated job.slurm and breaks bash. Third verb here =
+    # the <svc>-<ns>.k8s.vampire host, dialed on ingress port 80.
+    wstunnelCommand: |
+      WSTUNNEL_DIR="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/interlink/wstunnel-v10.4.4"; if [ ! -x "$WSTUNNEL_DIR/wstunnel" ]; then mkdir -p "$WSTUNNEL_DIR" && curl -L -f -k https://github.com/interlink-hq/interlink-artifacts/raw/main/wstunnel/v10.4.4/linux-amd64/wstunnel -o "$WSTUNNEL_DIR/wstunnel.$$" && chmod +x "$WSTUNNEL_DIR/wstunnel.$$" && mv -f "$WSTUNNEL_DIR/wstunnel.$$" "$WSTUNNEL_DIR/wstunnel"; fi; "$WSTUNNEL_DIR/wstunnel" client --http-upgrade-path-prefix %s %s ws://%s:80 &
+
+    # ALTERNATIVE worth knowing: chart 0.6.2 also ships shadowMode: "ssh"
+    # (ssh.loginHost: submit-01.example.org, ssh.user: mltfpilot) where the
+    # shadow pod dials OUT to the SLURM host to reach job ports — no ingress
+    # and no compute-node egress at all. Kept as a comment; the ingress path
+    # above is cleaner for your site.
+
+OAUTH:
+  enabled: false
+  # In-cluster mode: the sidecar listens on localhost inside the pod — the
+  # unauthenticated API is not reachable from anywhere else. (Fallback
+  # submit-host mode DOES need its :4001 firewalled to the k8s node CIDR.)
