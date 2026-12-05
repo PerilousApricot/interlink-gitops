@@ -25,7 +25,7 @@ spec:
     syncOptions:
       - CreateNamespace=true
     retry:
-      backoff:
+      backoff:  # mustard ArgoCD v3 CRD: maxDuration replaces v2's maxSteps
         duration: 5s
         factor: 2
-        maxSteps: 5
+        maxDuration: 5m

@@ -19,7 +19,9 @@ docker push ghcr.io/perilousapricot/interlink-gitops/sidecar-slurm:0.6.3-slurm24
 ## 1. ArgoCD — DONE: installed on the mustard k3s in namespace **`hlb`**
 (not `argocd`), API exposed via tailscale at https://argocd-home.smelt-pride.ts.net .
 All Application CRs for this site therefore declare `metadata.namespace: hlb`.
-(If it is ever torn down: standard install manifests + `-n hlb`, >= 2.6.)
+Server image: quay.io/argoproj/argocd:v3.6.3 — note v3 CRD syntax
+(syncPolicy.retry.backoff uses maxDuration, NOT v2's maxSteps; prod's 2.x tree
+still uses maxSteps — do NOT cross-port these).
 
 ## 2. Root app (the ONE hand-applied manifest; staged posture: sync by hand)
 ```bash

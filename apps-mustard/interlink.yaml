@@ -36,14 +36,10 @@ spec:
       directory:
         recurse: true
         exclude: '*.example.yaml'
-    # the sealed-secrets controller must exist BEFORE the SealedSecret can
-    # materialize; same app def as prod (idempotent, per-cluster).
-    - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
-      targetRevision: main
-      path: apps
-      directory:
-        include:
-          - sealed-secrets.yaml
+    # NO sealed-secrets install here: mustard's hlb namespace ALREADY runs a
+    # sealed-secrets controller 0.41.2 (same version prod's app pins). Seal
+    # against THAT controller (see docs/mustard-bringup.md step 3). Installing
+    # a second controller would double-process SealedSecrets with different keys.
     # the virtual node itself
     - repoURL: https://interlink-hq.github.io/interlink-helm-chart/
       chart: interlink
@@ -59,7 +55,7 @@ spec:
     syncOptions:
       - CreateNamespace=true
     retry:
-      backoff:
+      backoff:  # mustard ArgoCD v3 CRD: maxDuration replaces v2's maxSteps
         duration: 5s
         factor: 2
-        maxSteps: 5
+        maxDuration: 5m

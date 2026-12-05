@@ -9,8 +9,8 @@
 #
 # Cert fetch (run AFTER apps/sealed-secrets.yaml has synced on mustard):
 #   kubeseal --fetch-cert --format pem \
-#     --controller-namespace kube-system \
-#     --controller-name sealed-secrets-controller > mustard-cert.pem
+#     --controller-namespace hlb \
+#     --controller-name sealed-secrets > mustard-cert.pem
 set -euo pipefail
 
 CERT="${1:?usage: seal-mustard.sh <sealed-secrets-cert.pem>}"
