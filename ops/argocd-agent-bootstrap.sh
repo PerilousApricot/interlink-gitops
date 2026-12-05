@@ -14,8 +14,10 @@
 #    logs is NOT project-scoped: use `<project>/<resource-ns>/<app-name>`.
 #  - casbin does NOT trim whitespace inside rule tokens: single spaces only,
 #    no column alignment, no trailing spaces (padding silently 403s).
-#  - rules bind the raw subject `agent:apiKey` directly (verifiably matched;
-#    role indirection unproven on this server, avoid).
+#  - casbin subject for an apiKey token is the BARE account name (`agent`),
+#    NOT the JWT sub `agent:apiKey` (v3 uses claims.Username). Proven by A/B:
+#    a byte-identical logs rule flipped yes->no exactly when the bare-agent
+#    line was removed. `g, agent:apiKey, role:x` bindings never match either.
 #  - v3 has no offline `argocd admin account generate-token`; mint via the API
 #    using the initial admin password, inside the argocd image.
 #  - verify with: GET /api/v1/account/can-i/{resource}/{action}/{subresource}
@@ -34,11 +36,11 @@ data:
 $KCTL patch cm argocd-rbac-cm --type merge -p '
 data:
   policy.csv: |
-    p, agent:apiKey, applications, get, default/interlink-platform, allow
-    p, agent:apiKey, applications, get, default/interlink, allow
-    p, agent:apiKey, applications, sync, default/interlink-platform, allow
-    p, agent:apiKey, applications, sync, default/interlink, allow
-    p, agent:apiKey, logs, get, default/interlink/interlink, allow'
+    p, agent, applications, get, default/interlink-platform, allow
+    p, agent, applications, get, default/interlink, allow
+    p, agent, applications, sync, default/interlink-platform, allow
+    p, agent, applications, sync, default/interlink, allow
+    p, agent, logs, get, default/interlink/interlink, allow'
 
 echo "== 2/3 wait for the agent account to appear in argocd-cm view"
 for i in $(seq 1 10); do
