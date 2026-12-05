@@ -1,0 +1,29 @@
+# MUSTARD app-of-apps root — the ONE manifest applied by hand ON THE MUSTARD
+# k3s cluster (prod uses root/root-app.yaml + apps/; the two trees are
+# deliberately disjoint so each cluster only ever syncs its own site).
+#
+#   kubectl apply -f root/mustard/root-app.yaml
+#
+# Requires ArgoCD to already exist in namespace argocd on the target cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: interlink-platform
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+    targetRevision: main
+    path: apps-mustard
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      backoff:
+        duration: 5s
+        factor: 2
+        maxSteps: 5

@@ -40,3 +40,13 @@ docker run --rm -p 14001:4001 \
 - Publishing: `.github/workflows/build-plugin-image.yml` pushes
   `ghcr.io/PerilousApricot/interlink-gitops/sidecar-slurm:<SIDECAR_VERSION>`
   on every push touching this directory.
+
+## Debian variant (24.11 sites)
+
+`Containerfile.debian` builds the same sidecar for sites whose SYSTEM SLURM is
+Debian 13's 24.11.x line (mustard): no source-build stage — trixie ships the
+version-matched client. The chart hardcodes `imagePullPolicy: Always`, so the
+tag MUST be pushed to a registry the kubelet can reach (sideload does NOT work).
+
+    docker build -f Containerfile.debian -t \
+      ghcr.io/PERILOUSAPRICOT/interlink-gitops/sidecar-slurm:0.6.3-slurm24.11 .

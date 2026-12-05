@@ -1,0 +1,122 @@
+# interLink helm values — site: mustard (k3s + SYSTEM SLURM on the SAME host)
+# Chart interlink 0.6.2 (pinned via apps/), component images 0.6.3 (the
+# version triple; bump chart+images+sidecar together).
+#
+# Site facts this file encodes:
+#   - Controller+compute = mustard itself, Debian 13 slurm-wlm 24.11.5
+#     (systemd slurmctld/slurmd, NodeName=mustard, partition `cpu` default).
+#   - Sidecar runs IN-CLUSTER (plugin.enabled) — no submit-host mode, so the
+#     unauthenticated sidecar API stays on pod-localhost only.
+#   - Shared FS: /mnt/storage/interlink (hostPath; k3s runs on mustard, so the
+#     plugin pod sees EXACTLY the path slurmd sees — trivially shared).
+#   - Run-as identity: mltfpilot uid 9228 (created on mustard; matches
+#     plugin.envs below — munge signs uids).
+#   - Image: trixie-based sidecar variant with the 24.11.5-matched client
+#     (plugin-image/Containerfile.debian). NOT the rocky9/25.11 image.
+#     Built on mustard and sideloaded: `docker save <img> | k3s ctr images
+#     import -`; tag is non-latest + chart sets no imagePullPolicy =>
+#     IfNotPresent => kubelet uses the sideloaded copy, no registry needed.
+
+nodeName: interlink-slurm-node
+
+interlink:
+  enabled: true
+  image: ghcr.io/interlink-hq/interlink/interlink:0.6.3
+  address: "http://localhost"
+  port: 3000
+  pluginEndpoint:
+    # sidecar = plugin container in THIS pod (shared netns) — see plugin below
+    url: "http://localhost"
+    port: "4001"
+  logging:
+    verboseLogging: false
+
+plugin:
+  enabled: true
+  image: ghcr.io/perilousapricot/interlink-gitops/sidecar-slurm:0.6.3-slurm24.11
+  privileged: true
+  command: ["/entrypoint.sh"]
+  args: ["/usr/local/bin/interlink-sidecar-slurm"]
+  envs:
+    - name: SLURMCONFIGPATH
+      value: /etc/interlink/plugin.yaml
+    - name: SHARED_FS
+      value: "true"
+    - name: SLURM_USER
+      value: "mltfpilot"
+    - name: SLURM_UID
+      value: "9228"
+  config: |
+    SidecarPort: "4001"
+    Socket: ""
+    SbatchPath: "/usr/bin/sbatch"
+    ScancelPath: "/usr/bin/scancel"
+    SqueuePath: "/usr/bin/squeue"
+    SinfoPath: "/usr/bin/sinfo"
+    CommandPrefix: ""
+    ImagePrefix: "docker://"
+    SingularityPath: "/usr/bin/apptainer"
+    SingularityPrefix: ""
+    # NEVER empty: [] silently becomes ["--nv","--no-eval","--containall"].
+    SingularityDefaultOptions:
+      - "--no-eval"
+      - "--containall"
+    ExportPodData: true
+    DataRootFolder: "/mnt/storage/interlink/mltfpilot/.interlink/jobs/"
+    Namespace: "vk"
+    Tsocks: false
+    BashPath: "/bin/bash"
+    VerboseLogging: false
+    ErrorsOnlyLogging: false
+    EnableProbes: true
+  extraVolumeMounts:
+    - name: munge-key
+      mountPath: /var/secrets/munge
+      readOnly: true
+    - name: slurm-conf
+      mountPath: /etc/slurm
+      readOnly: true
+    - name: shared-fs
+      mountPath: /mnt/storage/interlink
+
+extraVolumes:
+  - name: munge-key
+    secret:
+      secretName: interlink-slurm-secrets   # from the mustard SealedSecret
+      defaultMode: 0400
+      items:
+        - key: munge.key
+          path: munge.key
+  - name: slurm-conf
+    secret:
+      secretName: interlink-slurm-secrets
+      items:
+        - key: slurm.conf
+          path: slurm.conf
+  - name: shared-fs
+    hostPath:
+      path: /mnt/storage/interlink
+      type: Directory
+
+virtualNode:
+  image: ghcr.io/interlink-hq/interlink/virtual-kubelet-inttw:0.6.3
+  resources:
+    # mustard is a 12-core/31GiB generalist box (k3s, docker, VMs live here).
+    # Advertised capacity = what SLURM will actually accept: the site conf
+    # says NodeName=mustard CPUs=12 RealMemory=28000; we advertise LESS than
+    # that (24 GiB) so interlink pods can't starve the host's other work.
+    # If jobs start pending at <None>, the site conf changed — re-check
+    # `sinfo -o "%D %P %c %m"`.
+    CPUs: 12
+    memGiB: 24
+    pods: 100
+  network:
+    # OFF for bring-up: the tunnel is only needed for EXPOSED-PORT pods, and
+    # the prod wildcard (*.k8s.vampire) points at the PROD ingress — never
+    # reuse it here. To enable later: wildcard DNS -> mustard ingress AND
+    # templateType: "traefik" (k3s ships traefik, the stock template hardcodes
+    # nginx), then the 3-verb wstunnelCommand caveat applies (see prod values).
+    enableTunnel: false
+
+OAUTH:
+  enabled: false

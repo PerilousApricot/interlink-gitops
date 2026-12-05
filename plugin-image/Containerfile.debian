@@ -1,0 +1,53 @@
+# interLink SLURM sidecar — Debian trixie variant.
+#
+# WHY: plugin-image/Containerfile (rocky9) rpmbuilds SLURM 25.11 clients to
+# match a 25.11 site controller. Sites running Debian 13's SYSTEM SLURM
+# (mustard: slurm 24.11.5-4+deb13u1) are OUT of that client's compat window,
+# but trixie's own slurm-client/munge packages are 24.11.x — the same release
+# line as the controller — so this variant needs NO source-build stage.
+#
+# Compat guard: the dpkg-version assert below (must be 24.11.x). Re-verify
+# against `scontrol -V` on the site host when retagging; if Debian stable ever
+# moves slurm forward, bump SLURM line + site together, or revert to the rocky
+# source-build recipe pinned to the site version.
+#
+# Same contract as the rocky variant: sidecar binary (checksum-pinned), SLURM
+# CLIENTS + munge client only (no slurmctld/slurmd, no apptainer — that runs
+# on compute nodes), local `slurm` user so client commands don't fatal on
+# SlurmUser=. slurm.conf + munge.key mount at runtime from SealedSecret.
+#
+# build:  docker build -f Containerfile.debian -t \
+#           ghcr.io/PERILOUSAPRICOT/interlink-gitops/sidecar-slurm:0.6.3-slurm24.11 .
+# sideload to k3s (same host):  docker save <tag> | k3s ctr images import -
+
+ARG DEBIAN_VERSION=trixie
+FROM debian:${DEBIAN_VERSION}-slim
+
+ARG SIDECAR_VERSION=0.6.3
+ARG CHECKSUMS=https://github.com/interlink-hq/interlink-slurm-plugin/releases/download/${SIDECAR_VERSION}/checksums.txt
+ARG ASSET=interlink-sidecar-slurm_Linux_x86_64
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      slurm-client munge login ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/* \
+ && dpkg-query -W -f='${Version}' slurm-client | grep -q '^24\.11' \
+      || { echo "FATAL: trixie slurm left the 24.11 line"; exit 1; } \
+ && (getent passwd slurm >/dev/null || useradd -r -M -N -s /usr/sbin/nologin slurm) \
+ && test -x /usr/bin/sbatch && test -x /usr/bin/scancel \
+ && test -x /usr/bin/squeue  && test -x /usr/bin/sinfo
+
+RUN curl -fL -o /tmp/sidecar "https://github.com/interlink-hq/interlink-slurm-plugin/releases/download/${SIDECAR_VERSION}/${ASSET}" \
+ && echo "$(curl -fsSL "$CHECKSUMS" | awk -v a="$ASSET" '$2==a{print $1}')  /tmp/sidecar" | sha256sum -c - \
+ && install -m 0755 /tmp/sidecar /usr/local/bin/interlink-sidecar-slurm \
+ && rm /tmp/sidecar
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod 0755 /entrypoint.sh
+
+# starts as root (munged owns its state, then entrypoint runuser-drops to
+# SLURM_UID so munge signs the SLURM account's uid — shared entrypoint with
+# the rocky variant).
+USER 0
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["/usr/local/bin/interlink-sidecar-slurm"]

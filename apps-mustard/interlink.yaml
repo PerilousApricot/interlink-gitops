@@ -1,0 +1,65 @@
+# Child app (MUSTARD cluster): interLink virtual node on the mustard k3s,
+# backed by mustard's SYSTEM SLURM (Debian 24.11.5, same host as k3s).
+# Mirror of apps/interlink.yaml with two MUSTARD-SPECIFIC deviations:
+#   1. values: environments/mustard/interlink-values.yaml (24.11 sidecar
+#      image, /mnt/storage/interlink shared FS, tunnel OFF, 12cpu/24GiB).
+#   2. site manifests (SealedSecret) live in environments/mustard/manifests/
+#      — NOT under manifests/, because the PROD app applies manifests/
+#      recursively and mustard-scoped SealedSecrets would wedge it.
+# Apply via root/mustard/root-app.yaml on the MUSTARD cluster only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: interlink
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    # values source (referenced by the helm source via $values/)
+    - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+      targetRevision: main
+      ref: values
+    # shared: CSR auto-approver for the VK kubelet-serving CSRs. include:
+    # pins this file ONLY so prod-site material under manifests/ never
+    # lands here.
+    - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+      targetRevision: main
+      path: manifests
+      directory:
+        include:
+          - csr-approver.yaml
+    # mustard-site material (real SealedSecret once kubesealed;
+    # *.example.yaml excluded so placeholders never apply)
+    - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+      targetRevision: main
+      path: environments/mustard/manifests
+      directory:
+        recurse: true
+        exclude: '*.example.yaml'
+    # the sealed-secrets controller must exist BEFORE the SealedSecret can
+    # materialize; same app def as prod (idempotent, per-cluster).
+    - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+      targetRevision: main
+      path: apps
+      directory:
+        include:
+          - sealed-secrets.yaml
+    # the virtual node itself
+    - repoURL: https://interlink-hq.github.io/interlink-helm-chart/
+      chart: interlink
+      targetRevision: 0.6.2
+      helm:
+        releaseName: interlink
+        valueFiles:
+          - $values/environments/mustard/interlink-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: interlink
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      backoff:
+        duration: 5s
+        factor: 2
+        maxSteps: 5
