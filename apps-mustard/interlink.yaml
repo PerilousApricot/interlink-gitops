@@ -26,8 +26,7 @@ spec:
       targetRevision: main
       path: manifests
       directory:
-        include:
-          - csr-approver.yaml
+        include: csr-approver.yaml  # v3 CRD: string glob (v2-era list form rejected)
     # mustard-site material (real SealedSecret once kubesealed;
     # *.example.yaml excluded so placeholders never apply)
     - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
