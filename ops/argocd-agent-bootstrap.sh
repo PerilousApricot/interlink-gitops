@@ -26,18 +26,17 @@ data:
   accounts.agent: apiKey'
 $KCTL patch cm argocd-rbac-cm --type merge -p '
 data:
-  policy.csv: |
-    p, agent:apiKey, applications, get,  default/hlb/interlink-platform, allow
-    p, agent:apiKey, applications, get,  default/hlb/interlink,          allow
-    p, agent:apiKey, applications, sync, default/hlb/interlink-platform, allow
-    p, agent:apiKey, applications, sync, default/hlb/interlink,          allow
-    p, agent:apiKey, logs, get, default/interlink/interlink, allow
-    p, agent, applications, get,  default/hlb/interlink-platform, allow
-    p, agent, applications, get,  default/hlb/interlink,          allow
-    p, agent, applications, sync, default/hlb/interlink-platform, allow
-    p, agent, applications, sync, default/hlb/interlink,          allow
-    p, agent, logs, get, default/interlink/interlink, allow'
-
+ policy.csv: |
+ p, agent:apiKey, applications, get, default/hlb/interlink-platform, allow
+ p, agent:apiKey, applications, get, default/hlb/interlink, allow
+ p, agent:apiKey, applications, sync, default/hlb/interlink-platform, allow
+ p, agent:apiKey, applications, sync, default/hlb/interlink, allow
+ p, agent:apiKey, logs, get, default/interlink/interlink, allow
+ p, agent, applications, get, default/hlb/interlink-platform, allow
+ p, agent, applications, get, default/hlb/interlink, allow
+ p, agent, applications, sync, default/hlb/interlink-platform, allow
+ p, agent, applications, sync, default/hlb/interlink, allow
+ p, agent, logs, get, default/interlink/interlink, allow'
 echo "== 2/3 wait for the agent account to appear in argocd-cm view"
 for i in $(seq 1 10); do
   $KCTL get cm argocd-cm -o yaml | grep -q 'accounts.agent' && break; sleep 2
