@@ -7,8 +7,9 @@ run-as user `mltfpilot` uid 9228, shared FS `/mnt/storage/interlink`).
 
 ## 0. Publish the sidecar image (chart hardcodes pullPolicy: Always — a
 ##    sideload into `k3s ctr` will NOT work; kubelet always pulls)
-The image `ghcr.io/perilousapricot/interlink-gitops/sidecar-slurm:0.6.3-slurm24.11`
-is built on mustard (docker store) but NOT yet pushed:
+DONE 2026-12-05: `ghcr.io/perilousapricot/interlink-gitops/sidecar-slurm:0.6.3-slurm24.11`
+pushed; publicly readable; digest `sha256:ae08a6c5e99bb9fca1562f63c615ce6bc3081db9bf9e5c209022af695de00574`.
+(Rebuild + push recipe, only if mustard's `scontrol -V` ever moves:)
 
 ```bash
 docker login ghcr.io

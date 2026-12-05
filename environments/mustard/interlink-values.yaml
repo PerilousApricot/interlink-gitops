@@ -33,6 +33,7 @@ interlink:
 
 plugin:
   enabled: true
+  # digest at first push (2026-12-05): sha256:ae08a6c5e99bb9fca1562f63c615ce6bc3081db9bf9e5c209022af695de00574
   image: ghcr.io/perilousapricot/interlink-gitops/sidecar-slurm:0.6.3-slurm24.11
   privileged: true
   command: ["/entrypoint.sh"]
