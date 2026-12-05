@@ -40,7 +40,7 @@ data:
     p, agent, applications, get, default/interlink, allow
     p, agent, applications, sync, default/interlink-platform, allow
     p, agent, applications, sync, default/interlink, allow
-    p, agent, logs, get, default/interlink/interlink, allow'
+    p, agent, logs, get, default/interlink, allow'
 
 echo "== 2/3 wait for the agent account to appear in argocd-cm view"
 for i in $(seq 1 10); do
