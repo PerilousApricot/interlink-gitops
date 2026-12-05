@@ -1,6 +1,11 @@
 # Production pitfalls (every one cost hours somewhere; mechanisms verified)
 
 ## ArgoCD
+- Argo CD v3 CRDs are NOT upward-compatible with v2-era manifest syntax, and
+  failures are server-side at apply time (ServerSideApply typed-patch errors):
+  `syncPolicy.retry.backoff.maxSteps` -> `maxDuration`;
+  `source.directory.include: [list]` -> single string glob. Grep any v2-written
+  manifest for these before pointing it at a v3 controller.
 - Multi-source `valueFiles` cross-reference is `$<refName>/<path>` — a SLASH.
   The `$refName:<path>` colon form passes API validation but misparses the
   whole `ref:path` as a source name → sync fails with `"<ref>:<path>" is not
