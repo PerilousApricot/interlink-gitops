@@ -4,12 +4,14 @@
 #
 #   kubectl apply -f root/mustard/root-app.yaml
 #
-# Requires ArgoCD to already exist in namespace argocd on the target cluster.
+# Requires ArgoCD to already exist on the target cluster; mustard runs it in
+# namespace `hlb` (NOT argocd) — Application CRs are only watched in the
+# controller's own namespace, hence metadata.namespace: hlb below.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: interlink-platform
-  namespace: argocd
+  namespace: hlb
 spec:
   project: default
   source:

@@ -16,12 +16,10 @@ docker login ghcr.io
 docker push ghcr.io/perilousapricot/interlink-gitops/sidecar-slurm:0.6.3-slurm24.11
 ```
 
-## 1. ArgoCD (one-time on the mustard k3s; any recent >= 2.6 works — multi-source apps)
-```bash
-kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable-2.14/manifests/install.yaml
-kubectl -n argocd rollout status deploy/argocd-application-controller
-```
+## 1. ArgoCD — DONE: installed on the mustard k3s in namespace **`hlb`**
+(not `argocd`), API exposed via tailscale at https://argocd-home.smelt-pride.ts.net .
+All Application CRs for this site therefore declare `metadata.namespace: hlb`.
+(If it is ever torn down: standard install manifests + `-n hlb`, >= 2.6.)
 
 ## 2. Root app (the ONE hand-applied manifest; staged posture: sync by hand)
 ```bash
