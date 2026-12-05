@@ -25,11 +25,15 @@ shadow ingress). Prod version needs the model/SIF paths on CephFS + a
 partition/account QoS annotations before adding it as an Application.
 
 ## Multi-site
-Single-site today (`environments/prod`). For a second cluster: add
-`environments/<site>/interlink-values.yaml`, copy `apps/interlink.yaml` →
-`apps/interlink-<site>.yaml` pointed at the new values dir + destination
-cluster, and per-site submit-host enablers. If sites multiply, switch the
-apps to kustomize overlays instead of copying files.
+IMPLEMENTED for the mustard cluster (12-2026) via per-cluster disjoint trees,
+because each cluster runs its OWN ArgoCD (destinations are all
+`https://kubernetes.default.svc`): prod = root/root-app.yaml → apps/;
+mustard = root/mustard/root-app.yaml → apps-mustard/. Per-site SealedSecrets
+live under `environments/<site>/manifests/` — NEVER under `manifests/`, which
+the prod app syncs recursively (a foreign SealedSecret there fails to decrypt
+on prod and wedges its sync). Shared manifests are pinned per-file via
+`directory.include` (e.g. csr-approver.yaml only). If sites multiply further,
+switch to kustomize overlays instead of copying files.
 
 ## Security hardening worth doing
 - Secrets policy: repo is public; any future in-cluster secret material goes

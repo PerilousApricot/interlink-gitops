@@ -84,3 +84,13 @@
 - `helm uninstall` of this release needs `--no-hooks` — the pre-delete hook
   pins `bitnami/kubectl`, which no longer exists on Docker Hub; the hook can
   never succeed.
+
+## Images
+- The interlink chart HARDCODES `imagePullPolicy: Always` on all five
+  containers (virtual-kubelet.yaml; no values hook). A locally-built sidecar
+  tag sideloaded into the node's containerd (`k3s ctr images import`) is
+  still pull-attempted and fails → the tag MUST be pushed to a registry the
+  kubelet can reach (ghcr package is public; new tags inherit that).
+- Debian-trixie slurm-wlm has no `task/compat` task plugin (.so set is
+  task_cgroup/task_affinity) → `TaskPlugin=task/cgroup,task/affinity` in any
+  site slurm.conf targeting Debian 24.11 system SLURM.
