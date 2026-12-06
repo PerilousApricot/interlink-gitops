@@ -55,7 +55,7 @@ spec:
           releaseName: eg
           # bundled crds subchart off — the eg-crds source above owns CRDs
           parameters: [{name: crds.enabled, value: "false"}]
-          valueFiles: [$values/eg.yaml]
+          valueFiles: [$values/spikes/accre-tier2/values/eg.yaml]
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         path: spikes/accre-tier2/argocd/charts/ai-gateway-crds-helm
@@ -74,7 +74,7 @@ spec:
         targetNamespace: interlink
         helm:
           releaseName: virtual-node
-          valueFiles: [$values/interlink-values.host.yaml]
+          valueFiles: [$values/spikes/accre-tier2/values/interlink-values.host.yaml]
           # Per-site plugin endpoint overrides the host-values default.
           parameters:
           - {name: interlink.pluginEndpoint.url, value: '{{.sitePluginUrl}}'}
