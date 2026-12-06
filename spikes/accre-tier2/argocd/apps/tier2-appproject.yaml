@@ -24,21 +24,18 @@ spec:
     namespace: envoy-ai-gateway-system
   - server: https://kubernetes.default.svc
     namespace: interlink
-  # v3.6.4's AppProject CRD still uses the v2 whitelist schema — the newer
-  # clusterResourceRules field is silently PRUNED by the apiserver (drift found
-  # on tier2b 12-06: sync rejected cluster-scoped resources with no error at
-  # apply time; only the sync phase revealed it).
+  # v3.6.4's AppProject CRD whitelist schema is {group, kind} pairs (both
+  # required; NO `resources:` list, and the newer clusterResourceRules field is
+  # silently PRUNED — drift found on tier2b 12-06 over three rejected shapes).
   clusterResourceWhitelist:
-  - kind: apiextensions.k8s.io
-    resources: [customresourcedefinitions]
-  - kind: rbac.authorization.k8s.io
-    resources: [clusterroles, clusterrolebindings]
-  - kind: ""
-    resources: [namespaces]
-  - kind: admissionregistration.k8s.io
-    resources: [mutatingwebhookconfigurations, validatingwebhookconfigurations,
-                validatingadmissionpolicies, validatingadmissionpolicybindings]
+  - {group: apiextensions.k8s.io, kind: CustomResourceDefinition}
+  - {group: rbac.authorization.k8s.io, kind: ClusterRole}
+  - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding}
+  - {group: "", kind: Namespace}
+  - {group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration}
+  - {group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration}
+  - {group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicy}
+  - {group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicyBinding}
   namespaceResourceWhitelist:
-  - kind: "*"
-    resources: ["*"]
+  - {group: "*", kind: "*"}
   roles: []
