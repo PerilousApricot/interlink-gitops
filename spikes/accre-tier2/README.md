@@ -114,7 +114,13 @@ fixed in-place (each is now encoded in the scripts/manifests here):
    `ServiceAccount vllm-llama3-8b-instruct-epp` (+ClusterRole), and
    ConfigMap `plugins-config` + Role/RoleBinding. Now committed as
    `live/sa-epp.yaml`, `live/rbac-epp.yaml`, `live/epp-plugins-config.yaml`.
-10. **AIG xds-translator caches "InferencePool not found"** if pools/RBAC
+10. **03's CSR handling was prose, not code** (2nd rebuild 12-06): single-shot
+    approve + `kubectl wait` on a not-yet-existing node both fail; 03 now polls
+    with an idempotent blanket-approve each round (VK needs two CSR rounds).
+11. **`rbac-epp.yaml` was two kubectl dumps concatenated without `---`** so
+    ClusterRole+ClusterRoleBinding merged into one invalid object; 2nd rebuild's
+    04 died on it. Rewritten as two proper documents.
+12. **AIG xds-translator caches "InferencePool not found"** if pools/RBAC
     weren't resolvable when it started — 04 ends with a rollout-restart nudge
     of the aieg + envoy-gateway controllers.
 

@@ -11,7 +11,14 @@ export KUBECONFIG=${KUBECONFIG:-~/.kube/tier2.yaml}
 ss -tln | grep -q ':4000 ' || { echo "start the host plugin first (plugin/start-plugin.sh)"; exit 1; }
 helm upgrade -i virtual-node oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink \
   --version 0.6.2 -n interlink --create-namespace -f values/interlink-values.host.yaml
-# VK kubelet CSRs need approval (manual/ArgoCD flow — see docs/mustard-bringup.md):
-kubectl certificate approve $(kubectl get csr -o name) 2>/dev/null || true
-kubectl wait --for=condition=Ready node/interlink-slurm-node --timeout=5m
+# VK kubelet needs TWO CSR rounds (client cert at startup, then serving cert),
+# and the node object appears only after them — poll (plain `kubectl wait` on a
+# not-yet-existing node errors immediately; blanket-approve races the rounds):
+for i in $(seq 1 24); do
+  kubectl get csr -o name 2>/dev/null | xargs -r kubectl certificate approve >/dev/null 2>&1
+  ST=$(kubectl get node interlink-slurm-node -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)
+  [ "$ST" = "True" ] && break
+  sleep 5
+done
+kubectl wait --for=condition=Ready node/interlink-slurm-node --timeout=2m
 echo GATE vk-ready
