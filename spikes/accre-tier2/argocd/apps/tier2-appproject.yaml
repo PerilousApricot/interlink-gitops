@@ -12,8 +12,9 @@ spec:
   description: ACCRE Tier-2 gateway stack (Envoy Gateway + AI Gateway + GIE EPP + interLink VK)
   sourceRepos:
   - https://github.com/PerilousApricot/interlink-gitops.git
-  - oci://docker.io/envoyproxy
-  - oci://ghcr.io/interlink-hq/interlink-helm-chart
+  # exact string match required (no prefix semantics): OCI refs are full chart paths
+  - oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink
+  - oci://docker.io/envoyproxy  # kept for legacy; charts are vendored in git now
   destinations:
   - server: https://kubernetes.default.svc
     namespace: default
