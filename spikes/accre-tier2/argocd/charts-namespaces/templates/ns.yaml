@@ -1,0 +1,9 @@
+{{- range list "envoy-gateway-system" "envoy-ai-gateway-system" "interlink" }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ . }}
+  annotations:
+    argoproj.io/sync-wave: "-10"
+---
+{{- end }}

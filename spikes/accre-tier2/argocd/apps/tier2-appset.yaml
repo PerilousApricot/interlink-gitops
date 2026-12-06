@@ -34,6 +34,14 @@ spec:
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         ref: values
+      # Namespaces the per-source targets need — CreateNamespace only covers
+      # the APP destination ns, not per-source namespace fields (drift 12-06).
+      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+        targetRevision: main
+        path: spikes/accre-tier2/argocd/charts-namespaces
+        namespace: default
+        helm:
+          releaseName: tier2-namespaces
       # Gateway stack + AI Gateway charts — VENDORED into git (drift found
       # 12-06 on tier2b: ArgoCD's anonymous OCI resolver 401s on docker.io
       # public charts; helm itself works, ghcr.io is fine. Vendoring pins by
