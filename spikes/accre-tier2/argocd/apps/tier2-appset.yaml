@@ -25,31 +25,37 @@ spec:
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         ref: values
-      - repoURL: oci://docker.io/envoyproxy
-        chart: gateway-crds-helm
-        targetRevision: v1.10.0
+      # Gateway stack + AI Gateway charts — VENDORED into git (drift found
+      # 12-06 on tier2b: ArgoCD's anonymous OCI resolver 401s on docker.io
+      # public charts; helm itself works, ghcr.io is fine. Vendoring pins by
+      # git revision and keeps installs air-gap-able).
+      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+        targetRevision: main
+        path: spikes/accre-tier2/argocd/charts/gateway-crds-helm
         targetNamespace: envoy-gateway-system
         helm:
           releaseName: eg-crds
           parameters:
           - {name: crds.gatewayAPI.enabled, value: "true"}
           - {name: crds.envoyGateway.enabled, value: "true"}
-      - repoURL: oci://docker.io/envoyproxy
-        chart: gateway-helm
-        targetRevision: v1.10.0
+      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+        targetRevision: main
+        path: spikes/accre-tier2/argocd/charts/gateway-helm
         targetNamespace: envoy-gateway-system
         helm:
           releaseName: eg
+          # bundled crds subchart off — the eg-crds source above owns CRDs
+          parameters: [{name: crds.enabled, value: "false"}]
           valueFiles: [$values/eg.yaml]
-      - repoURL: oci://docker.io/envoyproxy
-        chart: ai-gateway-crds-helm
-        targetRevision: v1.3.0
+      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+        targetRevision: main
+        path: spikes/accre-tier2/argocd/charts/ai-gateway-crds-helm
         targetNamespace: envoy-ai-gateway-system
         helm:
           releaseName: aieg-crd
-      - repoURL: oci://docker.io/envoyproxy
-        chart: ai-gateway-helm
-        targetRevision: v1.3.0
+      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+        targetRevision: main
+        path: spikes/accre-tier2/argocd/charts/ai-gateway-helm
         targetNamespace: envoy-ai-gateway-system
         helm:
           releaseName: aieg
