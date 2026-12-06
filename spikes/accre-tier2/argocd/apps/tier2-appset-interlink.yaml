@@ -1,0 +1,52 @@
+# interLink virtual-node (OCI chart) per site. Separate ApplicationSet: its
+# source SHAPE differs from the git-vendored components, and ApplicationSet
+# structured templates cannot branch on values (drift found 12-06).
+# Keep the site element in sync with tier2-appset.yaml (same cluster set).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: tier2-interlink
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+  - list:
+      elements:
+      # kind validation cluster on mustard. Real mustard k3s instead:
+      # - siteName: mustard-tier2
+      #   server: https://kubernetes.default.svc
+      #   sitePluginUrl: "http://172.28.0.3"
+      #   sitePluginPort: "4000"
+      - siteName: kind-tier2b
+        server: https://kubernetes.default.svc
+        sitePluginUrl: "http://172.18.0.1"
+        sitePluginPort: "4001"   # 2nd plugin instance; :4000 belongs to tier2
+  template:
+    metadata:
+      name: '{{.siteName}}-virtual-node'
+    spec:
+      project: tier2
+      sources:
+      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+        targetRevision: main
+        ref: values
+      # ghcr.io anonymous OCI auth works (unlike docker.io); repoURL is the
+      # FULL chart ref; chart: is ignored-by-resolver but required-by-schema.
+      - repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink
+        chart: interlink
+        targetRevision: "0.6.2"
+        helm:
+          releaseName: virtual-node
+          valueFiles: [$values/spikes/accre-tier2/values/interlink-values.host.yaml]
+          parameters:
+          - {name: interlink.pluginEndpoint.url, value: '{{.sitePluginUrl}}'}
+          - {name: interlink.pluginEndpoint.port, value: '{{.sitePluginPort}}'}
+      destination:
+        server: '{{.server}}'
+        namespace: interlink
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]
+        retry:
+          backoff: {duration: 10s, factor: 2, maxDuration: 10m}

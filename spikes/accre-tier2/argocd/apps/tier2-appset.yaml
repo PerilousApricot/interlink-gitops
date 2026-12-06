@@ -1,6 +1,14 @@
-# ApplicationSet for tier2 sites. Today: one list element (the kind cluster on
-# mustard). The per-element shape is what an eventual ACCRE fleet needs — a real
-# cluster generator (Cluster secret labels) swaps in without touching template.
+# ApplicationSet for the five GIT-CHART components (matrix: sites x components).
+# WHY one Application per component: ArgoCD 3.6 ApplicationSource has NO
+# namespace field (neither `namespace` nor `targetNamespace` exists in the CRD
+# schema — silently pruned, everything landed in the app destination ns).
+# Multi-namespace therefore = one app per namespace with its own destination;
+# CreateNamespace=true then creates every namespace.
+# The parameters/valueFiles blocks are UNIFORM across components — helm
+# --set outranks valueFiles (eg.yaml's crds.*.enabled:false is overridden for
+# the gateway-crds app) and unknown keys are ignored by the other charts.
+# The OCI interlink chart lives in tier2-appset-interlink.yaml because its
+# source shape differs (structured templates cannot branch).
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -10,99 +18,69 @@ spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
   generators:
-  - list:
-      elements:
-      # Active: the kind validation cluster on mustard (this ArgoCD's own
-      # cluster). For the real mustard k3s, use instead:
-      # - site: mustard-tier2
-      #   server: https://kubernetes.default.svc   # or a registered cluster secret
-      #   siteComputeIp: "172.28.0.3"              # SLURM NodeAddr on the LAN
-      #   sitePluginUrl: "http://172.28.0.3"
-      #   sitePluginPort: "4000"
-      - site: kind-tier2b
-        server: https://kubernetes.default.svc
-        siteComputeIp: "172.18.0.1"    # host bridge IP (kind shares one docker net)
-        sitePluginUrl: "http://172.18.0.1"
-        sitePluginPort: "4001"         # 2nd plugin instance; :4000 belongs to tier2
+  - matrix:
+      generators:
+      - list:
+          elements:
+          # Active: kind validation cluster on mustard (this ArgoCD's own
+          # cluster). For the real mustard k3s use instead:
+          # - siteName: mustard-tier2
+          #   server: https://kubernetes.default.svc   # or a cluster secret
+          #   siteComputeIp: "172.28.0.3"              # SLURM NodeAddr on the LAN
+          - siteName: kind-tier2b
+            server: https://kubernetes.default.svc
+            siteComputeIp: "172.18.0.1"    # host bridge (kind nodes share one docker net)
+      - list:
+          elementsYaml: |
+            - comp: gateway-crds
+              compPath: spikes/accre-tier2/argocd/charts/gateway-crds-helm
+              compNs: envoy-gateway-system
+              compRelease: eg-crds
+            - comp: eg
+              compPath: spikes/accre-tier2/argocd/charts/gateway-helm
+              compNs: envoy-gateway-system
+              compRelease: eg
+            - comp: aieg-crds
+              compPath: spikes/accre-tier2/argocd/charts/ai-gateway-crds-helm
+              compNs: envoy-ai-gateway-system
+              compRelease: aieg-crd
+            - comp: aieg
+              compPath: spikes/accre-tier2/argocd/charts/ai-gateway-helm
+              compNs: envoy-ai-gateway-system
+              compRelease: aieg
+            - comp: workloads
+              compPath: spikes/accre-tier2/argocd/workloads
+              compNs: default
+              compRelease: tier2-workloads
   template:
     metadata:
-      name: '{{.site}}-stack'
+      name: '{{.siteName}}-{{.comp}}'
     spec:
       project: tier2
       sources:
-      # values repo (referenced as $values/ by the chart sources)
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         ref: values
-      # Namespaces the per-source targets need — CreateNamespace only covers
-      # the APP destination ns, not per-source namespace fields (drift 12-06).
+      # charts are VENDORED into git: ArgoCD 3.6 anonymous OCI 401s on public
+      # docker.io charts (helm itself works fine); vendoring pins by git rev.
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
-        path: spikes/accre-tier2/argocd/charts-namespaces
-        namespace: default
+        path: '{{.compPath}}'
         helm:
-          releaseName: tier2-namespaces
-      # Gateway stack + AI Gateway charts — VENDORED into git (drift found
-      # 12-06 on tier2b: ArgoCD's anonymous OCI resolver 401s on docker.io
-      # public charts; helm itself works, ghcr.io is fine. Vendoring pins by
-      # git revision and keeps installs air-gap-able).
-      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
-        targetRevision: main
-        path: spikes/accre-tier2/argocd/charts/gateway-crds-helm
-        namespace: envoy-gateway-system
-        helm:
-          releaseName: eg-crds
+          releaseName: '{{.compRelease}}'
+          valueFiles: [$values/spikes/accre-tier2/values/eg.yaml]
           parameters:
           - {name: crds.gatewayAPI.enabled, value: "true"}
           - {name: crds.envoyGateway.enabled, value: "true"}
-      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
-        targetRevision: main
-        path: spikes/accre-tier2/argocd/charts/gateway-helm
-        namespace: envoy-gateway-system
-        helm:
-          releaseName: eg
-          # bundled crds subchart off — the eg-crds source above owns CRDs
-          parameters: [{name: crds.enabled, value: "false"}]
-          valueFiles: [$values/spikes/accre-tier2/values/eg.yaml]
-      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
-        targetRevision: main
-        path: spikes/accre-tier2/argocd/charts/ai-gateway-crds-helm
-        namespace: envoy-ai-gateway-system
-        helm:
-          releaseName: aieg-crd
-      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
-        targetRevision: main
-        path: spikes/accre-tier2/argocd/charts/ai-gateway-helm
-        namespace: envoy-ai-gateway-system
-        helm:
-          releaseName: aieg
-      - repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink
-        chart: interlink   # ArgoCD ignores for OCI path but requires non-empty; repoURL is the full ref
-        targetRevision: 0.6.2
-        namespace: interlink
-        helm:
-          releaseName: virtual-node
-          valueFiles: [$values/spikes/accre-tier2/values/interlink-values.host.yaml]
-          # Per-site plugin endpoint overrides the host-values default.
-          parameters:
-          - {name: interlink.pluginEndpoint.url, value: '{{.sitePluginUrl}}'}
-          - {name: interlink.pluginEndpoint.port, value: '{{.sitePluginPort}}'}
-      # Gateway/GatewayClass/InferencePool/routes/EPP/fakes/vLLM-pod, GIE CRDs,
-      # CSR approver, hooks (PostSync nudge + canary gate). Mini helm chart so
-      # computeIp can be templated per site.
-      - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
-        targetRevision: main
-        path: spikes/accre-tier2/argocd/workloads
-        namespace: default
-        helm:
-          releaseName: tier2-workloads
-          valuesObject:
-            computeIp: '{{.siteComputeIp}}'
+          # bundled crds subchart off for the eg umbrella (gateway-crds owns CRDs)
+          - {name: crds.enabled, value: "false"}
+          # site-specific L3 address of the SLURM host (workloads mini chart)
+          - {name: computeIp, value: '{{.siteComputeIp}}'}
       destination:
         server: '{{.server}}'
-        namespace: default
+        namespace: '{{.compNs}}'
       syncPolicy:
         automated: {prune: true, selfHeal: true}
         syncOptions: [CreateNamespace=true, ServerSideApply=true]
         retry:
-          backoff: {duration: 10s, factor: 2, maxDuration: 5m}
+          backoff: {duration: 10s, factor: 2, maxDuration: 10m}

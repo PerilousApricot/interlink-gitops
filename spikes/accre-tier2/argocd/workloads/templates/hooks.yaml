@@ -38,7 +38,7 @@ metadata:
     argoproj.io/hook-weight: "1"
     argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
-  activeDeadlineSeconds: 300
+  activeDeadlineSeconds: 1500
   backoffLimit: 2
   template:
     metadata: {labels: {app: tier2-nudge}}
@@ -51,6 +51,12 @@ spec:
         command: ["/bin/sh","-c"]
         args:
         - |
+          # cross-app ordering: eg/aieg are separate Applications — wait for them
+          for d in "ai-gateway-controller envoy-ai-gateway-system" "envoy-gateway envoy-gateway-system"; do
+            set -- $d
+            n=0; until kubectl -n "$2" get deploy "$1" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt 60 ] && exit 1; sleep 10; done
+            kubectl -n "$2" wait deploy "$1" --for=condition=Available --timeout=5m || exit 1
+          done
           kubectl rollout restart deployment -n envoy-ai-gateway-system --all
           kubectl rollout restart deployment envoy-gateway -n envoy-gateway-system
           kubectl rollout status deployment ai-gateway-controller -n envoy-ai-gateway-system --timeout=3m
