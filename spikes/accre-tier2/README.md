@@ -134,3 +134,7 @@ tier2/qwen05`, `GATE epp-pool: reply via chatcmpl-fak`, and the EPP-steered
 2nd cold rebuild (same day, against the fixed package): 01→05 ran clean except
 drifts 10–12 above, all fixed in-repo; final gates `E2E-OK`, `chatcmpl-fak`,
 canary `REBUILD2-* intact=True`.
+
+3rd cold rebuild (HEAD 280a1f1, fully unattended): **zero drift** — 01, 02, 03,
+03b, 04 all passed their GATEs first try, 05 returned `E2E-OK` + `chatcmpl-fak`,
+canary `RUN3-* intact=True`. Treat this HEAD as the reproducibility baseline.
