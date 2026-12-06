@@ -59,7 +59,7 @@ spec:
               args:
                 - |
                   set -eu
-                  pending=$(kubectl get csr -o go-template='{{range .items}}{{if and (not .status.conditions) (eq .spec.signerName "kubernetes.io/kubelet-serving") (eq .spec.username "system:serviceaccount:interlink:interlink-slurm-node")}}{{.metadata.name}}{{"\n"}}{{end}}{{end}}')
+                  pending=$(kubectl get csr -o go-template='{{ "{{" }}range .items}}{{ "{{" }}if and (not .status.conditions) (eq .spec.signerName "kubernetes.io/kubelet-serving") (eq .spec.username "system:serviceaccount:interlink:interlink-slurm-node")}}{{ "{{" }}.metadata.name}}{{ "{{" }}"\n"}}{{ "{{" }}end}}{{ "{{" }}end}}')
                   for csr in $pending; do
                     echo "approving $csr"
                     kubectl certificate approve "$csr"

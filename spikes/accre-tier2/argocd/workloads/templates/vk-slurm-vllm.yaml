@@ -6,7 +6,7 @@ metadata:
   labels:
     app: tier2-mix
   annotations:
-    interlink.eu/pod-ip: "172.28.0.3"
+    interlink.eu/pod-ip: "{{ .Values.computeIp }}"
 spec:
   nodeName: interlink-slurm-node
   tolerations:

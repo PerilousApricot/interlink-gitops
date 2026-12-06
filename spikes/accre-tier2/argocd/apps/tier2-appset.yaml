@@ -12,9 +12,18 @@ spec:
   generators:
   - list:
       elements:
-      - site: mustard-tier2
+      # Active: the kind validation cluster on mustard (this ArgoCD's own
+      # cluster). For the real mustard k3s, use instead:
+      # - site: mustard-tier2
+      #   server: https://kubernetes.default.svc   # or a registered cluster secret
+      #   siteComputeIp: "172.28.0.3"              # SLURM NodeAddr on the LAN
+      #   sitePluginUrl: "http://172.28.0.3"
+      #   sitePluginPort: "4000"
+      - site: kind-tier2b
         server: https://kubernetes.default.svc
-        siteComputeIp: "172.28.0.3"   # SLURM NodeAddr; see workloads/endpoints-external.yaml
+        siteComputeIp: "172.18.0.1"    # host bridge IP (kind shares one docker net)
+        sitePluginUrl: "http://172.18.0.1"
+        sitePluginPort: "4001"         # 2nd plugin instance; :4000 belongs to tier2
   template:
     metadata:
       name: '{{.site}}-stack'
@@ -66,13 +75,21 @@ spec:
         helm:
           releaseName: virtual-node
           valueFiles: [$values/interlink-values.host.yaml]
+          # Per-site plugin endpoint overrides the host-values default.
+          parameters:
+          - {name: interlink.pluginEndpoint.url, value: '{{.sitePluginUrl}}'}
+          - {name: interlink.pluginEndpoint.port, value: '{{.sitePluginPort}}'}
       # Gateway/GatewayClass/InferencePool/routes/EPP/fakes/vLLM-pod, GIE CRDs,
-      # CSR approver, hooks (PostSync nudge + canary gate)
+      # CSR approver, hooks (PostSync nudge + canary gate). Mini helm chart so
+      # computeIp can be templated per site.
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         path: spikes/accre-tier2/argocd/workloads
         targetNamespace: default
-        directory: {recurse: false}
+        helm:
+          releaseName: tier2-workloads
+          valuesObject:
+            computeIp: '{{.siteComputeIp}}'
       destination:
         server: '{{.server}}'
         namespace: default

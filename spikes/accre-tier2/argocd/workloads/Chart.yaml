@@ -1,0 +1,4 @@
+apiVersion: v2
+name: tier2-workloads
+version: 0.1.0
+description: Tier-2 in-cluster workloads (templated compute IP so one chart serves any site)
