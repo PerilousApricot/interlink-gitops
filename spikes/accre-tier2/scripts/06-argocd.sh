@@ -21,6 +21,11 @@ kubectl apply -n argocd --server-side --force-conflicts -f "https://raw.githubus
 # it as a deployment fails NotFound even after a perfect install (tier2b 12-06).
 kubectl -n argocd wait --timeout=8m deploy --all --for=condition=Available
 kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=8m
+# The quickstart argocd-cm excludes v1/Endpoint by default — that would
+# silently skip our external-Endpoints fake backends. Clear exclusions (spike).
+kubectl -n argocd patch cm argocd-cm --type merge -p '{"data":{"resource.exclusions":""}}' >/dev/null
+kubectl -n argocd rollout restart deploy argocd-application-controller >/dev/null
+
 echo "GATE argocd-installed (${ARGO_VERSION}; UI: kubectl -n argocd port-forward svc/argocd-server 8443:443; admin pass: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"
 
 # 2) repo credentials for the (private) gitops repo. Token stays in-process:
