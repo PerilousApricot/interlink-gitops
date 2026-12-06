@@ -17,11 +17,10 @@ GIT_TOKEN_FILE=${GIT_TOKEN_FILE:-~/.git/tok-own}
 #    annotation cap that client-side apply chokes on.
 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -n argocd --server-side --force-conflicts -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGO_VERSION}/manifests/install.yaml"
-kubectl -n argocd wait --timeout=8m \
-  deploy/argocd-application-controller \
-  deploy/argocd-repo-server \
-  deploy/argocd-server \
-  deploy/argocd-applicationset-controller --for=condition=Available
+# NOTE: in ArgoCD v3 the application-controller is a STATEFULSET — waiting on
+# it as a deployment fails NotFound even after a perfect install (tier2b 12-06).
+kubectl -n argocd wait --timeout=8m deploy --all --for=condition=Available
+kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=8m
 echo "GATE argocd-installed (${ARGO_VERSION}; UI: kubectl -n argocd port-forward svc/argocd-server 8443:443; admin pass: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"
 
 # 2) repo credentials for the (private) gitops repo. Token stays in-process:
