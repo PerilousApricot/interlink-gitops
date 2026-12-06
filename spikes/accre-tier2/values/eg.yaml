@@ -1,0 +1,40 @@
+USER-SUPPLIED VALUES:
+config:
+  envoyGateway:
+    extensionApis:
+      enableBackend: true
+      enableEnvoyPatchPolicy: true
+    extensionManager:
+      backendResources:
+      - group: inference.networking.k8s.io
+        kind: InferencePool
+        version: v1
+      hooks:
+        xdsTranslator:
+          post:
+          - Translation
+          - Cluster
+          - Route
+          translation:
+            cluster:
+              includeAll: true
+            listener:
+              includeAll: true
+            route:
+              includeAll: true
+            secret:
+              includeAll: true
+      service:
+        fqdn:
+          hostname: ai-gateway-controller.envoy-ai-gateway-system.svc.cluster.local
+          port: 1063
+    gateway:
+      controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    logging:
+      level:
+        default: info
+    provider:
+      kubernetes:
+        deploy:
+          type: GatewayNamespace
+      type: Kubernetes

@@ -1,0 +1,4 @@
+{"tag":"distroless-v1.38.9","verdict":"WIPED","nack":0,"probe":"PROBE status=200 canary=2ec0fd8f body_survived=NO"}
+{"tag":"distroless-v1.37.11","verdict":"WIPED","nack":0,"probe":"PROBE status=200 canary=956692b1 body_survived=NO"}
+{"tag":"distroless-v1.36.13","verdict":"WIPED","nack":0,"probe":"PROBE status=200 canary=38e69df0 body_survived=NO"}
+{"tag":"distroless-v1.35.13","verdict":"WIPED","nack":0,"probe":"PROBE status=200 canary=fa58517a body_survived=NO"}

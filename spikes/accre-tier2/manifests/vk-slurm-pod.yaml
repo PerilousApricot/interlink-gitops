@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tier2-mix-slurm
+  namespace: default
+  labels:
+    app: tier2-mix
+  annotations:
+    interlink.eu/pod-ip: "172.28.0.3"
+spec:
+  nodeName: interlink-slurm-node
+  tolerations:
+  - key: virtual-node.interlink/no-schedule
+    operator: Exists
+    effect: NoSchedule
+  containers:
+  - name: fake
+    image: python:3.12-slim
+    command: ["python3", "/script/fake-vllm.py"]
+    env:
+    - name: REPLICA_ID
+      value: "slurm-1"
+    ports: [{name: http, containerPort: 8000}]
+    resources:
+      requests: {cpu: "1", memory: "128Mi"}
+      limits: {cpu: "1", memory: "256Mi"}
+    volumeMounts:
+    - {name: script, mountPath: /script}
+  volumes:
+  - name: script
+    configMap: {name: fake-vllm-script}

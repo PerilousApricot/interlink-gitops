@@ -1,0 +1,105 @@
+nodeName: interlink-slurm-node
+
+interlink:
+  enabled: true
+  address: "http://localhost"
+  port: 3000
+  pluginEndpoint:
+    url: "http://172.18.0.1"
+    port: "4000"
+  logging:
+    verboseLogging: true
+
+plugin:
+  enabled: false
+
+virtualNode:
+  resources:
+    CPUs: 12
+    memGiB: 16
+    pods: 50
+  network:
+    enableTunnel: false
+    wildcardDNS: "tunnel.local"
+    # Local demo: no wildcard DNS + ingress host matching. The wstunnel
+    # Service is NodePort (ws on 32080); the compute node (this host) dials
+    # ws://127.0.0.1:32080 directly. In-cluster consumers use the ClusterIP
+    # of the same Service. Forwarded pod ports travel over the tunnel.
+    customTemplate: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: {{.Name}}
+        namespace: {{.Namespace}}
+      spec:
+        replicas: 1
+        selector:
+          matchLabels:
+            app.kubernetes.io/component: {{.Name}}
+        template:
+          metadata:
+            labels:
+              app.kubernetes.io/component: {{.Name}}
+          spec:
+            containers:
+            - args:
+              - ./wstunnel server --log-lvl DEBUG --dns-resolver-prefer-ipv4 --restrict-http-upgrade-path-prefix {{.RandomPassword}}  ws://0.0.0.0:28080
+              command:
+              - bash
+              - -c
+              image: ghcr.io/erebe/wstunnel:latest
+              imagePullPolicy: IfNotPresent
+              name: wstunnel
+              ports:
+              - containerPort: 28080
+                name: webhook
+                protocol: TCP
+              {{- range .ExposedPorts}}
+              - containerPort: {{.Port}}
+                name: {{.Name}}
+                protocol: {{.Protocol}}
+              {{- end}}
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 90Mi
+            nodeSelector:
+              kubernetes.io/os: linux
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: {{.Name}}
+        namespace: {{.Namespace}}
+      spec:
+        type: NodePort
+        selector:
+          app.kubernetes.io/component: {{.Name}}
+        ports:
+          - port: 28080
+            targetPort: 28080
+            nodePort: 32080
+            name: ws
+          {{- range .ExposedPorts}}
+          - port: {{.Port}}
+            targetPort: {{.Port}}
+            name: {{ if .Name }}{{ .Name }}{{ else }}{{ printf "p%d" .Port }}{{ end }}
+            {{- if .Protocol}}
+            protocol: {{.Protocol}}
+            {{- end}}
+          {{- end}}
+    # Local demo: no wildcard DNS + ingress host matching. The API Sprintf's
+    # this template with (randomPassword, -R reverse-forward spec,
+    # ingressEndpoint). Go does NOT drop surplus Sprintf args — it appends a
+    # literal %!(EXTRA string=...) to the output, which breaks the generated
+    # job script (bash syntax error, job fails). So the third %s must be
+    # consumed here; the endpoint arg is kept as a shell comment.
+    # The wstunnel Service is NodePort 32080, but kind does NOT publish
+    # NodePorts to host loopback — dial the kind control-plane's bridge IP
+    # directly (re-fetch after recreating the cluster: docker inspect
+    # agent-router-control-plane).
+    wstunnelCommand: |
+      WSTUNNEL_DIR="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/interlink/wstunnel-v10.4.4"; if [ ! -x "$WSTUNNEL_DIR/wstunnel" ]; then mkdir -p "$WSTUNNEL_DIR" && curl -L -f -k https://github.com/interlink-hq/interlink-artifacts/raw/main/wstunnel/v10.4.4/linux-amd64/wstunnel -o "$WSTUNNEL_DIR/wstunnel.$$" && chmod +x "$WSTUNNEL_DIR/wstunnel.$$" && mv -f "$WSTUNNEL_DIR/wstunnel.$$" "$WSTUNNEL_DIR/wstunnel"; fi; "$WSTUNNEL_DIR/wstunnel" client --http-upgrade-path-prefix %s %s ws://172.18.0.3:32080 & # ingress-endpoint: %s
+
+OAUTH:
+  enabled: false
