@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: https://github.com/PerilousApricot/interlink-gitops.git
     targetRevision: main
-    repoPath: spikes/accre-tier2/argocd/apps
+    path: spikes/accre-tier2/argocd/apps
     directory: {recurse: false}
   destination:
     server: https://kubernetes.default.svc

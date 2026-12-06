@@ -64,7 +64,7 @@ spec:
       # CSR approver, hooks (PostSync nudge + canary gate)
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
-        repoPath: spikes/accre-tier2/argocd/workloads
+        path: spikes/accre-tier2/argocd/workloads
         targetNamespace: default
         directory: {recurse: false}
       destination:
