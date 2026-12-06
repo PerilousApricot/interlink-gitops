@@ -37,6 +37,11 @@ spec:
     resources: [namespaces]
     verbs: ["*"]
     allowedClusterScopedResources: ["*"]
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [mutatingwebhookconfigurations, validatingwebhookconfigurations,
+                validatingadmissionpolicies, validatingadmissionpolicybindings]
+    verbs: ["*"]
+    allowedClusterScopedResources: ["*"]
   namespaceResourceRules:
   - apiGroups: ["*"]
     resources: ["*"]
