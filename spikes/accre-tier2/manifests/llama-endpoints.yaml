@@ -1,0 +1,8 @@
+# tailnet GPU box (llama-flash) — deliberately in its own file so the
+# SITE_COMPUTE_IP sed in 04-workloads.sh can never rewrite it.
+apiVersion: v1
+kind: Endpoints
+metadata: {name: llama-flash, namespace: default}
+subsets:
+- addresses: [{ip: 100.109.10.103}]
+  ports: [{name: http, port: 8080}]

@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Recreate the kind cluster used by the Tier-2 spike.
+# Create the kind cluster for the Tier-2 spike.
+# REBUILD = `kind delete cluster --name ${KIND_NAME:-tier2}` then re-run this.
+# (Drift lesson from the scripted rebuilds: exiting 0 when the cluster already
+# exists turns a "rebuild" into a silent no-op against a STALE cluster — always
+# delete explicitly first.)
 set -euo pipefail
 cd "$(dirname "$0")"
-kind get clusters | grep -qx tier2 && { echo "cluster tier2 exists"; exit 0; }
-kind create cluster --name tier2 --config kind-config.yaml
-kubectl --kubeconfig ~/.kube/tier2.yaml wait --for=condition=Ready nodes --all --timeout=300s
+KIND_NAME=${KIND_NAME:-tier2}
+export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/$KIND_NAME.yaml}
+kind get clusters | grep -qx "$KIND_NAME" || kind create cluster --name "$KIND_NAME" --config kind-config.yaml
+kubectl wait --for=condition=Ready nodes --all --timeout=300s
 echo GATE kind-ready
 
 # Drift #8 found on rebuild 12-06: SLURM jobs from a previous cluster SURVIVE

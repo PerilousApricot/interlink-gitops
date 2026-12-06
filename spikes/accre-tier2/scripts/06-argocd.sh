@@ -11,8 +11,10 @@ REPO=https://github.com/PerilousApricot/interlink-gitops.git
 GIT_TOKEN_FILE=${GIT_TOKEN_FILE:-~/.git/tok-own}
 
 # 1) ArgoCD core (+ applicationset controller) via the quickstart manifest.
-#    MUST be server-side: the applicationsets CRD exceeds the 262144-byte
-#    last-applied annotation cap that client-side apply chokes on.
+#    Namespace first (quickstart bundles none), and apply MUST be server-side:
+#    the applicationsets CRD exceeds the 262144-byte last-applied annotation
+#    cap that client-side apply chokes on.
+kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply --server-side --force-conflicts -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGO_VERSION}/manifests/install.yaml"
 kubectl -n argocd wait --timeout=8m \
   deploy/argocd-application-controller \
