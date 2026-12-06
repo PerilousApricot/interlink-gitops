@@ -1,0 +1,95 @@
+apiVersion: v1
+data:
+  default-plugins.yaml: "apiVersion: llm-d.ai/v1alpha1\nkind: EndpointPickerConfig\n\
+    plugins:\n- type: queue-scorer\n- type: kv-cache-utilization-scorer\n- type: prefix-cache-scorer\n\
+    schedulingProfiles:\n- name: default\n  plugins:\n  - pluginRef: queue-scorer\n\
+    \  - pluginRef: kv-cache-utilization-scorer\n  - pluginRef: prefix-cache-scorer\n"
+kind: ConfigMap
+metadata:
+  name: plugins-config
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mistral-epp-pod-read
+  namespace: default
+rules:
+- apiGroups:
+  - inference.networking.k8s.io
+  resources:
+  - inferencepools
+  verbs:
+  - get
+  - watch
+  - list
+- apiGroups:
+  - ''
+  resources:
+  - pods
+  verbs:
+  - get
+  - watch
+  - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mistral-epp-pod-read-binding
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mistral-epp-pod-read
+subjects:
+- kind: ServiceAccount
+  name: mistral-epp
+  namespace: default
+---
+apiVersion: v1
+data:
+  default-plugins.yaml: "apiVersion: llm-d.ai/v1alpha1\nkind: EndpointPickerConfig\n\
+    plugins:\n- type: queue-scorer\n- type: kv-cache-utilization-scorer\n- type: prefix-cache-scorer\n\
+    schedulingProfiles:\n- name: default\n  plugins:\n  - pluginRef: queue-scorer\n\
+    \  - pluginRef: kv-cache-utilization-scorer\n  - pluginRef: prefix-cache-scorer\n"
+kind: ConfigMap
+metadata:
+  name: plugins-config
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vllm-llama3-8b-instruct-epp-pod-read
+  namespace: default
+rules:
+- apiGroups:
+  - inference.networking.k8s.io
+  resources:
+  - inferencepools
+  verbs:
+  - get
+  - watch
+  - list
+- apiGroups:
+  - ''
+  resources:
+  - pods
+  verbs:
+  - get
+  - watch
+  - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vllm-llama3-8b-instruct-epp-pod-read-binding
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vllm-llama3-8b-instruct-epp-pod-read
+subjects:
+- kind: ServiceAccount
+  name: vllm-llama3-8b-instruct-epp
+  namespace: default

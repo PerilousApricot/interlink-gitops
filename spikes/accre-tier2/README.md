@@ -87,3 +87,38 @@ truth-check: canaries must appear in the backends' `/admin/last`.
 | metrics steering (saturate stubs)      | 4/4 selection flips to SLURM replica |
 
 *This package was AI-generated (Hermes agent).*
+
+## Cold-rebuild validation (2026-12-06)
+
+`tier2` was deleted and rebuilt from these scripts alone. Nine drifts found and
+fixed in-place (each is now encoded in the scripts/manifests here):
+
+1. **GIE CRDs missing** — AIG charts don't bundle them; 02 now applies
+   gateway-api-inference-extension v1.0.1 `manifests.yaml`.
+2. **Host plugin not scripted** — `plugin/start-plugin-system.sh` must listen on
+   :4000 before 03 (03 now pre-checks). Do NOT use the older `slurm-demo`
+   `start-plugin.sh`: it points at the dead sandbox `slurm.conf`.
+3. **`kubectl wait node/...` fails pre-registration** — VK node appears only
+   after CSR rounds; poll instead (see 03 inline loop).
+4. **Blanket CSR approve needs 2 rounds** (client + serving cert).
+5. **`start-plugin-system.sh` no-op if :4000 busy** — check the *owner* of the
+   port when the node stays NotReady.
+6. **`echo-extproc:dev` is a locally-built image** — new `03b-echo-image.sh`
+   (go build + docker build + kind load).
+7. **Exporter broke `Endpoints`** (injected `spec`) — fixed cleaner; Endpoints
+   now live in `manifests/endpoints-external.yaml`, sed-patched with
+   `SITE_COMPUTE_IP` in 04.
+8. **SLURM jobs survive `kind delete`** — stale vLLM job held the node + host
+   port 8000; 01 now scancels UUID-named jobs first (run it BEFORE 04, not after).
+9. **EPP deployment referenced objects that were never exported** —
+   `ServiceAccount vllm-llama3-8b-instruct-epp` (+ClusterRole), and
+   ConfigMap `plugins-config` + Role/RoleBinding. Now committed as
+   `live/sa-epp.yaml`, `live/rbac-epp.yaml`, `live/epp-plugins-config.yaml`.
+10. **AIG xds-translator caches "InferencePool not found"** if pools/RBAC
+    weren't resolvable when it started — 04 ends with a rollout-restart nudge
+    of the aieg + envoy-gateway controllers.
+
+Post-rebuild verification (05 + canary): `GATE real-route: E2E-OK, model
+tier2/qwen05`, `GATE epp-pool: reply via chatcmpl-fak`, and the EPP-steered
+`/mix` body arrived at the fake with canary `KINDREBUILD-931b4d` intact
+(chunked re-injection parsed — §8d holds on a pristine cluster).

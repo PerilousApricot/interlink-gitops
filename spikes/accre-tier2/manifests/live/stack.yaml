@@ -509,7 +509,7 @@
  "kind": "Deployment",
  "metadata": {
   "annotations": {
-   "deployment.kubernetes.io/revision": "7"
+   "deployment.kubernetes.io/revision": "1"
   },
   "name": "tier2-mix-fake",
   "namespace": "default"
@@ -596,7 +596,7 @@
  "kind": "Deployment",
  "metadata": {
   "annotations": {
-   "deployment.kubernetes.io/revision": "7"
+   "deployment.kubernetes.io/revision": "1"
   },
   "name": "tier2-mix-fake-b",
   "namespace": "default"
@@ -745,7 +745,7 @@
  "kind": "Deployment",
  "metadata": {
   "annotations": {
-   "deployment.kubernetes.io/revision": "3"
+   "deployment.kubernetes.io/revision": "1"
   },
   "name": "echo-backend",
   "namespace": "default"
@@ -1020,56 +1020,4 @@
    "name": "echo-route"
   }
  }
-}
----
-{
- "apiVersion": "v1",
- "kind": "Endpoints",
- "metadata": {
-  "name": "tier2-real",
-  "namespace": "default"
- },
- "subsets": [
-  {
-   "addresses": [
-    {
-     "ip": "172.28.0.3"
-    }
-   ],
-   "ports": [
-    {
-     "name": "http",
-     "port": 8000,
-     "protocol": "TCP"
-    }
-   ]
-  }
- ],
- "spec": {}
-}
----
-{
- "apiVersion": "v1",
- "kind": "Endpoints",
- "metadata": {
-  "name": "llama-flash",
-  "namespace": "default"
- },
- "subsets": [
-  {
-   "addresses": [
-    {
-     "ip": "100.109.10.103"
-    }
-   ],
-   "ports": [
-    {
-     "name": "http",
-     "port": 8080,
-     "protocol": "TCP"
-    }
-   ]
-  }
- ],
- "spec": {}
 }

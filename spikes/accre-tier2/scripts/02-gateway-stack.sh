@@ -16,4 +16,8 @@ helm upgrade -i aieg oci://docker.io/envoyproxy/ai-gateway-helm \
 kubectl -n envoy-ai-gateway-system rollout status deployment/ai-gateway-controller --timeout=3m
 # NOTE: if eg was installed BEFORE aieg, restart eg once (BackendNotFound fix learned on 12-05):
 kubectl -n envoy-gateway-system rollout restart deployment/envoy-gateway
+# Gateway API Inference Extension CRDs (drift #1 found on rebuild 12-06: the AIG
+# charts do NOT bundle GIE CRDs; original build got them via the upstream release):
+kubectl apply -f https://github.com/kubernetes-sigs/gateway-api-inference-extension/releases/download/v1.0.1/manifests.yaml
+kubectl wait --timeout=2m -n envoy-gateway-system deployment/envoy-gateway --for=condition=Available
 echo GATE gateway-stack-ready

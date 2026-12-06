@@ -1,0 +1,27 @@
+SidecarPort: "4000"
+Socket: ""
+SbatchPath: "/usr/bin/sbatch"
+ScancelPath: "/usr/bin/scancel"
+SqueuePath: "/usr/bin/squeue"
+SinfoPath: "/usr/bin/sinfo"
+CommandPrefix: ""
+ImagePrefix: "docker://"
+SingularityPath: "/home/hermes/opt/apptainer/usr/bin/apptainer"
+SingularityPrefix: ""
+# Override the plugin's built-in default ["--nv","--no-eval","--containall"]:
+# this host has NVIDIA driver devices and GPU work crashes the server (user
+# directive: CPU only), so --nv is dropped.
+SingularityDefaultOptions:
+  - "--no-eval"
+  - "--containall"
+ExportPodData: true
+DataRootFolder: "/home/hermes/slurm-demo/interlink/jobs/"
+Namespace: "vk"
+Tsocks: false
+BashPath: /bin/bash
+VerboseLogging: true
+ErrorsOnlyLogging: false
+EnableProbes: true
+# SLURM's FreeMem counts buff/cache as used (462MB advertised) — report what the
+# host can actually spare (MemAvailable - 2Gi margin) via this script instead.
+ResourceScriptPath: "/home/hermes/slurm-demo/interlink/resources.sh"

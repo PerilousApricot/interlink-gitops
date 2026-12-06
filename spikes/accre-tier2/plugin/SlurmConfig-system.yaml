@@ -1,0 +1,23 @@
+SidecarPort: "4000"
+Socket: ""
+SbatchPath: "/usr/bin/sbatch"
+ScancelPath: "/usr/bin/scancel"
+SqueuePath: "/usr/bin/squeue"
+SinfoPath: "/usr/bin/sinfo"
+CommandPrefix: ""
+ImagePrefix: "docker://"
+SingularityPath: "/home/hermes/opt/apptainer/usr/bin/apptainer"
+SingularityPrefix: ""
+# CPU-only host demo: drop --nv (driver devices present but off-limits).
+SingularityDefaultOptions:
+  - "--no-eval"
+  - "--containall"
+ExportPodData: true
+DataRootFolder: "/home/hermes/tier2-spike/jobs/"
+Namespace: "vk"
+Tsocks: false
+BashPath: /bin/bash
+VerboseLogging: true
+ErrorsOnlyLogging: false
+EnableProbes: true
+ResourceScriptPath: "/home/hermes/slurm-demo/interlink/resources.sh"

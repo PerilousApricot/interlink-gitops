@@ -7,7 +7,7 @@ import json,urllib.request
 def post(url,payload):
     req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'})
     return json.loads(urllib.request.urlopen(req,timeout=120).read())
-c1='KIND-REAL-'+open('/proc/sys/kernel/random/uuid').hex[:8]
+c1='KIND-REAL-'+open('/proc/sys/kernel/random/uuid').read().strip()[:8]
 d=post('http://tier2-gateway.default.svc:8080/real/chat/completions',
        {'model':'tier2/qwen05','messages':[{'role':'user','content':'Reply with exactly: E2E-OK'}],'max_tokens':8,'canary':c1})
 assert d['choices'][0]['message']['content'].find('E2E-OK')>=0, d
