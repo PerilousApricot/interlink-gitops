@@ -41,7 +41,7 @@ spec:
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         path: spikes/accre-tier2/argocd/charts/gateway-crds-helm
-        targetNamespace: envoy-gateway-system
+        namespace: envoy-gateway-system
         helm:
           releaseName: eg-crds
           parameters:
@@ -50,7 +50,7 @@ spec:
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         path: spikes/accre-tier2/argocd/charts/gateway-helm
-        targetNamespace: envoy-gateway-system
+        namespace: envoy-gateway-system
         helm:
           releaseName: eg
           # bundled crds subchart off — the eg-crds source above owns CRDs
@@ -59,19 +59,19 @@ spec:
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         path: spikes/accre-tier2/argocd/charts/ai-gateway-crds-helm
-        targetNamespace: envoy-ai-gateway-system
+        namespace: envoy-ai-gateway-system
         helm:
           releaseName: aieg-crd
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         path: spikes/accre-tier2/argocd/charts/ai-gateway-helm
-        targetNamespace: envoy-ai-gateway-system
+        namespace: envoy-ai-gateway-system
         helm:
           releaseName: aieg
       - repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink
         chart: interlink   # ArgoCD ignores for OCI path but requires non-empty; repoURL is the full ref
         targetRevision: 0.6.2
-        targetNamespace: interlink
+        namespace: interlink
         helm:
           releaseName: virtual-node
           valueFiles: [$values/spikes/accre-tier2/values/interlink-values.host.yaml]
@@ -85,7 +85,7 @@ spec:
       - repoURL: https://github.com/PerilousApricot/interlink-gitops.git
         targetRevision: main
         path: spikes/accre-tier2/argocd/workloads
-        targetNamespace: default
+        namespace: default
         helm:
           releaseName: tier2-workloads
           valuesObject:
