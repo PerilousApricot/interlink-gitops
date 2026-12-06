@@ -10,6 +10,7 @@ kubectl apply -f manifests/live/configmap-fake-vllm-script.yaml
 kubectl apply -f manifests/live/sa-epp.yaml -f manifests/live/rbac-epp.yaml -f manifests/live/epp-plugins-config.yaml
 sed "s/172\.28\.0\.3/${SITE_COMPUTE_IP}/g" manifests/live/stack.yaml | kubectl apply -f -
 sed "s/172\.28\.0\.3/${SITE_COMPUTE_IP}/g" manifests/endpoints-external.yaml | kubectl apply -f -
+kubectl apply -f manifests/llama-endpoints.yaml
 kubectl apply -f manifests/vk-slurm-vllm.yaml
 echo "GATE workloads-applied; wait for pod tier2-vllm-cpu 1/1 (model download + ~30s warmup)"
 # Drift #10 found on rebuild 12-06: the AIG xds-translator caches "custom backend
