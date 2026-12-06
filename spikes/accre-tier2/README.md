@@ -120,7 +120,9 @@ fixed in-place (each is now encoded in the scripts/manifests here):
 11. **`rbac-epp.yaml` was two kubectl dumps concatenated without `---`** so
     ClusterRole+ClusterRoleBinding merged into one invalid object; 2nd rebuild's
     04 died on it. Rewritten as two proper documents.
-12. **AIG xds-translator caches "InferencePool not found"** if pools/RBAC
+12. **05 had no retry** — right after the drift-10 controller nudge the gateway
+    504s while xDS re-syncs; 05 now backs off/retries on 502/503/504.
+13. **AIG xds-translator caches "InferencePool not found"** if pools/RBAC
     weren't resolvable when it started — 04 ends with a rollout-restart nudge
     of the aieg + envoy-gateway controllers.
 
@@ -128,3 +130,7 @@ Post-rebuild verification (05 + canary): `GATE real-route: E2E-OK, model
 tier2/qwen05`, `GATE epp-pool: reply via chatcmpl-fak`, and the EPP-steered
 `/mix` body arrived at the fake with canary `KINDREBUILD-931b4d` intact
 (chunked re-injection parsed — §8d holds on a pristine cluster).
+
+2nd cold rebuild (same day, against the fixed package): 01→05 ran clean except
+drifts 10–12 above, all fixed in-repo; final gates `E2E-OK`, `chatcmpl-fak`,
+canary `REBUILD2-* intact=True`.
