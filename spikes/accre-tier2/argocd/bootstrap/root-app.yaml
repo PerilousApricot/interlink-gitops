@@ -1,0 +1,21 @@
+# Bootstrap — the ONE object applied by hand (kubectl apply -f this file):
+# an app-of-apps that owns the AppProject + ApplicationSet in argocd/apps/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tier2-root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/PerilousApricot/interlink-gitops.git
+    targetRevision: main
+    repoPath: spikes/accre-tier2/argocd/apps
+    directory: {recurse: false}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry:
+      backoff: {duration: 10s, factor: 2, maxDuration: 5m}

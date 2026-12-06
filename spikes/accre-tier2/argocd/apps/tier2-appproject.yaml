@@ -1,0 +1,42 @@
+# AppProject scoping everything the tier2 stack touches. Cluster-scoped
+# resources (CRDs, ClusterRoles, Namespaces via CreateNamespace) are listed
+# explicitly — a scoped project must enumerate what the app actually needs.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tier2
+  namespace: argocd
+  annotations:
+    argoproj.io/sync-wave: "-1"
+spec:
+  description: ACCRE Tier-2 gateway stack (Envoy Gateway + AI Gateway + GIE EPP + interLink VK)
+  sourceRepos:
+  - https://github.com/PerilousApricot/interlink-gitops.git
+  - oci://docker.io/envoyproxy
+  - oci://ghcr.io/interlink-hq/interlink-helm-chart
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: default
+  - server: https://kubernetes.default.svc
+    namespace: envoy-gateway-system
+  - server: https://kubernetes.default.svc
+    namespace: envoy-ai-gateway-system
+  - server: https://kubernetes.default.svc
+    namespace: interlink
+  clusterResourceRules:
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: ["*"]
+    allowedClusterScopedResources: ["*"]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles, clusterrolebindings]
+    verbs: ["*"]
+    allowedClusterScopedResources: ["*"]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: ["*"]
+    allowedClusterScopedResources: ["*"]
+  namespaceResourceRules:
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["*"]

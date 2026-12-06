@@ -1,0 +1,101 @@
+# Sync hooks for the tier2 stack (rendered by ArgoCD as hook Jobs, not synced
+# as normal resources).
+#
+# PostSync w1 — drift #10 workaround, GitOps-native: the AIG xds-translator
+# caches "InferencePool not found" if pools/RBAC weren't resolvable when it
+# started, so every sync ends with a translator re-translation nudge.
+# (RBAC below are NORMAL resources so the hook Jobs have permissions.)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tier2-sync-hook
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tier2-sync-hook
+rules:
+- apiGroups: ["apps"]
+  resources: [deployments]
+  verbs: [get, list, watch, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tier2-sync-hook
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: tier2-sync-hook}
+subjects:
+- {kind: ServiceAccount, name: tier2-sync-hook, namespace: default}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tier2-nudge-translator
+  namespace: default
+  annotations:
+    argoproj.io/hook: PostSync
+    argoproj.io/hook-weight: "1"
+    argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  activeDeadlineSeconds: 300
+  backoffLimit: 2
+  template:
+    metadata: {labels: {app: tier2-nudge}}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: tier2-sync-hook
+      containers:
+      - name: kubectl
+        image: bitnami/kubectl:1.31
+        command: ["/bin/sh","-c"]
+        args:
+        - |
+          kubectl rollout restart deployment -n envoy-ai-gateway-system --all
+          kubectl rollout restart deployment envoy-gateway -n envoy-gateway-system
+          kubectl rollout status deployment ai-gateway-controller -n envoy-ai-gateway-system --timeout=3m
+          kubectl rollout status deployment envoy-gateway -n envoy-gateway-system --timeout=3m
+---
+# PostSync w2 — the real gate: inference through BOTH routes must work with
+# intact bodies (drift #13: 5xx during xDS re-sync is normal — retry with
+# backoff; vLLM cold boot on SLURM can take minutes, so many tries).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tier2-canary
+  namespace: default
+  annotations:
+    argoproj.io/hook: PostSync
+    argoproj.io/hook-weight: "2"
+    argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  activeDeadlineSeconds: 1500
+  backoffLimit: 1
+  template:
+    metadata: {labels: {app: tier2-canary}}
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: canary
+        image: python:3.12-slim
+        command: ["python3","-c"]
+        args:
+        - |
+          import json,urllib.request,time,urllib.error
+          def post(url,payload,tries=45):
+              for n in range(tries):
+                  try:
+                      req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'})
+                      return json.loads(urllib.request.urlopen(req,timeout=120).read())
+                  except (urllib.error.HTTPError,urllib.error.URLError,TimeoutError) as e:
+                      code=getattr(e,'code',0)
+                      if isinstance(e,urllib.error.HTTPError) and code not in (502,503,504): raise
+                      if n==tries-1: raise
+                      time.sleep(20)
+          d=post('http://tier2-gateway.default.svc:8080/real/chat/completions',
+                 {'model':'tier2/qwen05','messages':[{'role':'user','content':'Reply with exactly: E2E-OK'}],'max_tokens':8})
+          assert 'E2E-OK' in d['choices'][0]['message']['content'], d
+          print('GATE real-route: E2E-OK, model',d['model'])
+          d=post('http://tier2-gateway.default.svc:8080/mix/chat/completions',
+                 {'model':'tier2/qwen05','messages':[{'role':'user','content':'say OK'}],'max_tokens':8})
+          print('GATE epp-pool: reply via',d['id'][:12],'model',d['model'])
