@@ -68,7 +68,8 @@ spec:
         targetNamespace: envoy-ai-gateway-system
         helm:
           releaseName: aieg
-      - repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink
+      - repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart
+        chart: interlink
         targetRevision: 0.6.2
         targetNamespace: interlink
         helm:
