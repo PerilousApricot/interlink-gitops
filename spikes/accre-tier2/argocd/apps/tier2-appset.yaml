@@ -68,8 +68,8 @@ spec:
         targetNamespace: envoy-ai-gateway-system
         helm:
           releaseName: aieg
-      - repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart
-        chart: interlink
+      - repoURL: oci://ghcr.io/interlink-hq/interlink-helm-chart/interlink
+        chart: interlink   # ArgoCD ignores for OCI path but requires non-empty; repoURL is the full ref
         targetRevision: 0.6.2
         targetNamespace: interlink
         helm:
