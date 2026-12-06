@@ -1,8 +1,12 @@
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
-networking:
-  apiServerAddress: "127.0.0.1"
-  apiServerPort: 16444
+# No fixed apiServerPort on purpose: it was 127.0.0.1:16444, which made a
+# SECOND concurrent cluster impossible ("port is already allocated" — hit on
+# 12-06 when validating a GitOps run beside the live one). kind picks a free
+# port and writes it into ~/.kube/<name>.yaml; nothing reads the port directly.
+# If you must pin it (e.g. stable SSH tunnel), add under networking:
+#   apiServerAddress: "127.0.0.1"
+#   apiServerPort: <free-port>
 nodes:
   - role: control-plane
   - role: worker
