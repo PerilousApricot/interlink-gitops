@@ -24,7 +24,7 @@ kubectl -n argocd rollout status statefulset/argocd-application-controller --tim
 # The quickstart argocd-cm excludes v1/Endpoint by default — that would
 # silently skip our external-Endpoints fake backends. Clear exclusions (spike).
 kubectl -n argocd patch cm argocd-cm --type merge -p '{"data":{"resource.exclusions":""}}' >/dev/null
-kubectl -n argocd rollout restart deploy argocd-application-controller >/dev/null
+kubectl -n argocd rollout restart statefulset/argocd-application-controller >/dev/null
 
 echo "GATE argocd-installed (${ARGO_VERSION}; UI: kubectl -n argocd port-forward svc/argocd-server 8443:443; admin pass: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"
 
