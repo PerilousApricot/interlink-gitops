@@ -55,8 +55,14 @@ spec:
             # MetalLB: kind has no LB provider, so Gateway would sit
             # Programmed=False AddressNotAssigned forever. Real sites with a
             # cloud/NF LB delete these two elements instead.
-            # (crds.enabled=false is harmless here; metallb's bundled crds
-            # subchart renders its 13 CRDs via templates normally.)
+            # The UNIFORM crds.enabled=false parameter also gates metallb's
+            # own crds subchart (that crash-looped the controller: 9 of 13
+            # CRDs vanished) — so ship them via a dedicated element, exactly
+            # like gateway-crds. Subchart renders its CRDs unconditionally.
+            - comp: metallb-crds
+              compPath: spikes/accre-tier2/argocd/charts/metallb/charts/crds
+              compNs: metallb-system
+              compRelease: metallb-crds
             - comp: metallb
               compPath: spikes/accre-tier2/argocd/charts/metallb
               compNs: metallb-system
