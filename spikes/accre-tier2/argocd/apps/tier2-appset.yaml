@@ -102,4 +102,10 @@ spec:
         automated: {prune: true, selfHeal: true}
         syncOptions: [CreateNamespace=true, ServerSideApply=true]
         retry:
-          backoff: {duration: 10s, factor: 2, maxDuration: 10m}
+          # cold-start: CRD groups from sibling CRD apps may not be discoverable
+          # yet when this app first syncs (SyncError: failed to discover server
+          # resources). A FAILED auto-sync is never re-attempted for the same
+          # revision once retry steps exhaust — budget must outlast CRD
+          # establishment (clean tier2b repro run 12-07 stalled 35min on 5x2^n).
+          limit: 40
+          backoff: {duration: 20s, factor: 1.4, maxDuration: 60s}
