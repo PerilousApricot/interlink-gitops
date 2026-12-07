@@ -16,6 +16,14 @@ export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/${KIND_NAME}.yaml}
 echo "== [0] wipe cluster ${KIND_NAME}"
 kind delete cluster --name "${KIND_NAME}" || true
 pkill -f "SlurmConfig-system-4001.yaml" || true
+# Cancel orphaned SLURM jobs of the OLD cluster (its plugin died with it).
+# Must be scoped by the plugin's jobs dir — a co-tenant cluster may run jobs
+# of the same names under the SAME slurm user.
+for jid in $(squeue --me -h -o "%i" 2>/dev/null); do
+  if scontrol show job "$jid" 2>/dev/null | grep -q 'WorkDir=.*tier2-spike/jobs-b'; then
+    echo "  scancel orphan job $jid"; scancel "$jid"
+  fi
+done
 sleep 3
 
 echo "== [1] kind up"
