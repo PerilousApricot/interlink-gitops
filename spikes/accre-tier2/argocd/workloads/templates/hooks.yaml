@@ -1,10 +1,18 @@
-# Sync hooks for the tier2 stack (rendered by ArgoCD as hook Jobs, not synced
-# as normal resources).
+# Continuous E2E gate for the tier2 stack.
 #
-# PostSync w1 — drift #10 workaround, GitOps-native: the AIG xds-translator
-# caches "InferencePool not found" if pools/RBAC weren't resolvable when it
-# started, so every sync ends with a translator re-translation nudge.
-# (RBAC below are NORMAL resources so the hook Jobs have permissions.)
+# Originally these were PostSync hook Jobs, but in ArgoCD 3.6 with a helm
+# source the hook annotations were stripped and the Jobs synced as NORMAL
+# resources: they ran once, failed during a broken window, and pinned app
+# health to Degraded forever (no re-run on later syncs). The declarative
+# replacement is strictly better: a long-running probe whose *readiness* is
+# "real inference requests through the gateway just succeeded", so ArgoCD
+# health == E2E proof, re-verified every 2 minutes forever — not just at sync
+# time. The original canary gates are preserved verbatim (/real must return
+# the exact E2E-OK from the SLURM-hosted vLLM; /mix proves EPP selection).
+#
+# The probe also performs the translator nudge (drift #10 workaround: the AIG
+# xds-translator can cache "InferencePool not found" from startup races) — it
+# re-triggers controller rollouts whenever E2E fails and stops once green.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -28,80 +36,100 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: tier2-sy
 subjects:
 - {kind: ServiceAccount, name: tier2-sync-hook, namespace: default}
 ---
-apiVersion: batch/v1
-kind: Job
+apiVersion: v1
+kind: ConfigMap
 metadata:
-  name: tier2-nudge-translator
+  name: tier2-e2e-probe-script
   namespace: default
-  annotations:
-    argoproj.io/hook: PostSync
-    argoproj.io/hook-weight: "1"
-    argoproj.io/hook-delete-policy: BeforeHookCreation
+data:
+  probe.py: |
+    import json, os, ssl, time, urllib.request, urllib.error
+    SA = "/var/run/secrets/kubernetes.io/serviceaccount"
+    token = open(SA + "/token").read().strip()
+    ctx = ssl.create_default_context(cafile=SA + "/ca.crt")
+    OK = "/tmp/e2e-ok"
+    BASE = "http://tier2-gateway.default.svc.cluster.local:8080"
+
+    def k8s_patch(path, body):
+        req = urllib.request.Request("https://kubernetes.default.svc" + path,
+            data=json.dumps(body).encode(), method="PATCH",
+            headers={"Authorization": "Bearer " + token,
+                     "Content-Type": "application/strategic-merge-patch+json"})
+        return urllib.request.urlopen(req, context=ctx, timeout=15)
+
+    def nudge():
+        for dep, ns in [("ai-gateway-controller", "envoy-ai-gateway-system"),
+                        ("envoy-gateway", "envoy-gateway-system")]:
+            try:
+                k8s_patch("/apis/apps/v1/namespaces/%s/deployments/%s" % (ns, dep),
+                    {"spec": {"template": {"metadata": {"annotations":
+                        {"tier2-retrigger": str(int(time.time()))}}}}})
+                print("nudged", dep, flush=True)
+            except Exception as e:
+                print("nudge fail", dep, repr(e)[:100], flush=True)
+
+    def post(url, payload):
+        req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"})
+        return json.loads(urllib.request.urlopen(req, timeout=120).read())
+
+    def e2e():
+        d = post(BASE + "/real/chat/completions",
+                 {"model": "tier2/qwen05",
+                  "messages": [{"role": "user", "content":
+                      "Reply with exactly: E2E-OK"}], "max_tokens": 8})
+        assert "E2E-OK" in d["choices"][0]["message"]["content"], d
+        m = post(BASE + "/mix/chat/completions",
+                 {"model": "tier2/qwen05",
+                  "messages": [{"role": "user", "content": "say OK"}],
+                  "max_tokens": 8})
+        _ = m["id"]
+        return True, "GATE real-route: E2E-OK model=%s | epp-pool via %s" % (
+            d["model"], m["id"][:12])
+
+    last_ok = None
+    while True:
+        try:
+            ok, msg = e2e()
+        except Exception as e:
+            ok, msg = False, repr(e)[:150]
+        if ok:
+            open(OK, "w").write(msg)
+            if last_ok is not True:
+                print(msg, flush=True)
+            last_ok = True
+        else:
+            if os.path.exists(OK):
+                os.remove(OK)
+            if last_ok is not False:
+                print("E2E-DOWN:", msg, flush=True)
+            last_ok = False
+            nudge()
+        time.sleep(120 if last_ok else 45)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tier2-e2e-probe
+  namespace: default
+  labels: {app: tier2-e2e-probe}
 spec:
-  activeDeadlineSeconds: 1500
-  backoffLimit: 2
+  replicas: 1
+  selector: {matchLabels: {app: tier2-e2e-probe}}
   template:
-    metadata: {labels: {app: tier2-nudge}}
+    metadata: {labels: {app: tier2-e2e-probe}}
     spec:
-      restartPolicy: Never
       serviceAccountName: tier2-sync-hook
       containers:
-      - name: kubectl
-        image: bitnami/kubectl:1.31
-        command: ["/bin/sh","-c"]
-        args:
-        - |
-          # cross-app ordering: eg/aieg are separate Applications — wait for them
-          for d in "ai-gateway-controller envoy-ai-gateway-system" "envoy-gateway envoy-gateway-system"; do
-            set -- $d
-            n=0; until kubectl -n "$2" get deploy "$1" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt 60 ] && exit 1; sleep 10; done
-            kubectl -n "$2" wait deploy "$1" --for=condition=Available --timeout=5m || exit 1
-          done
-          kubectl rollout restart deployment -n envoy-ai-gateway-system --all
-          kubectl rollout restart deployment envoy-gateway -n envoy-gateway-system
-          kubectl rollout status deployment ai-gateway-controller -n envoy-ai-gateway-system --timeout=3m
-          kubectl rollout status deployment envoy-gateway -n envoy-gateway-system --timeout=3m
----
-# PostSync w2 — the real gate: inference through BOTH routes must work with
-# intact bodies (drift #13: 5xx during xDS re-sync is normal — retry with
-# backoff; vLLM cold boot on SLURM can take minutes, so many tries).
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: tier2-canary
-  namespace: default
-  annotations:
-    argoproj.io/hook: PostSync
-    argoproj.io/hook-weight: "2"
-    argoproj.io/hook-delete-policy: BeforeHookCreation
-spec:
-  activeDeadlineSeconds: 1500
-  backoffLimit: 1
-  template:
-    metadata: {labels: {app: tier2-canary}}
-    spec:
-      restartPolicy: Never
-      containers:
-      - name: canary
+      - name: probe
         image: python:3.12-slim
-        command: ["python3","-c"]
-        args:
-        - |
-          import json,urllib.request,time,urllib.error
-          def post(url,payload,tries=45):
-              for n in range(tries):
-                  try:
-                      req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'})
-                      return json.loads(urllib.request.urlopen(req,timeout=120).read())
-                  except (urllib.error.HTTPError,urllib.error.URLError,TimeoutError) as e:
-                      code=getattr(e,'code',0)
-                      if isinstance(e,urllib.error.HTTPError) and code not in (502,503,504): raise
-                      if n==tries-1: raise
-                      time.sleep(20)
-          d=post('http://tier2-gateway.default.svc:8080/real/chat/completions',
-                 {'model':'tier2/qwen05','messages':[{'role':'user','content':'Reply with exactly: E2E-OK'}],'max_tokens':8})
-          assert 'E2E-OK' in d['choices'][0]['message']['content'], d
-          print('GATE real-route: E2E-OK, model',d['model'])
-          d=post('http://tier2-gateway.default.svc:8080/mix/chat/completions',
-                 {'model':'tier2/qwen05','messages':[{'role':'user','content':'say OK'}],'max_tokens':8})
-          print('GATE epp-pool: reply via',d['id'][:12],'model',d['model'])
+        command: ["python3", "/probe/probe.py"]
+        volumeMounts:
+        - {name: script, mountPath: /probe}
+        readinessProbe:
+          exec: {command: ["cat", "/tmp/e2e-ok"]}
+          periodSeconds: 10
+          failureThreshold: 3
+      volumes:
+      - name: script
+        configMap: {name: tier2-e2e-probe-script}
