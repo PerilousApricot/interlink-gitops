@@ -24,6 +24,8 @@ spec:
     namespace: envoy-ai-gateway-system
   - server: https://kubernetes.default.svc
     namespace: interlink
+  - server: https://kubernetes.default.svc
+    namespace: metallb-system
   # v3.6.4's AppProject CRD whitelist schema is {group, kind} pairs (both
   # required; NO `resources:` list, and the newer clusterResourceRules field is
   # silently PRUNED — drift found on tier2b 12-06 over three rejected shapes).

@@ -1,0 +1,7 @@
+# kind-bridge L2 pool. The docker `kind` network is 172.18.0.0/16; docker's
+# embedded DNS sits at 172.18.0.1 and the API servers get DHCP-ish low addrs —
+# 172.18.255.x is free in practice and routable from the host and every kind
+# node. Real sites replace this values file with their VLAN's allocatable range.
+poolCidrs:
+- 172.18.255.100-172.18.255.110
+autoAssign: true

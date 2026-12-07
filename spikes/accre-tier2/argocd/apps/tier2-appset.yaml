@@ -52,6 +52,19 @@ spec:
               compPath: spikes/accre-tier2/argocd/workloads
               compNs: default
               compRelease: tier2-workloads
+            # MetalLB: kind has no LB provider, so Gateway would sit
+            # Programmed=False AddressNotAssigned forever. Real sites with a
+            # cloud/NF LB delete these two elements instead.
+            # (crds.enabled=false is harmless here; metallb's bundled crds
+            # subchart renders its 13 CRDs via templates normally.)
+            - comp: metallb
+              compPath: spikes/accre-tier2/argocd/charts/metallb
+              compNs: metallb-system
+              compRelease: metallb
+            - comp: metallb-config
+              compPath: spikes/accre-tier2/argocd/charts/metallb-config
+              compNs: metallb-system
+              compRelease: metallb-config
   template:
     metadata:
       name: '{{.siteName}}-{{.comp}}'

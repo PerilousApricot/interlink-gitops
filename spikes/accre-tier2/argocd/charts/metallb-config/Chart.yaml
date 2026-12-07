@@ -1,0 +1,4 @@
+apiVersion: v2
+name: metallb-config
+version: 0.1.0
+description: MetalLB L2 pool for the tier2 kind validation cluster (per-site overrides belong in values files when real sites join)
