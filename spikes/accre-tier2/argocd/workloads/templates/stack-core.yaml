@@ -22,7 +22,6 @@ spec:
         - file:
             path: /dev/stdout
           type: File
-
 ---
 apiVersion: inference.networking.k8s.io/v1
 kind: InferencePool
@@ -42,7 +41,6 @@ spec:
       app: tier2-mix
   targetPorts:
   - number: 8000
-
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -73,32 +71,6 @@ spec:
     - path:
         type: PathPrefix
         value: /mix
-
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  annotations:
-    tier2.local/reconcile: '1796523261'
-  name: tier2-inference
-  namespace: default
-spec:
-  parentRefs:
-  - group: gateway.networking.k8s.io
-    kind: Gateway
-    name: tier2-gateway
-  rules:
-  - backendRefs:
-    - group: inference.networking.k8s.io
-      kind: InferencePool
-      name: vllm-llama3-8b-instruct
-      port: 8000
-      weight: 1
-    matches:
-    - path:
-        type: PathPrefix
-        value: /v1
-
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -121,7 +93,6 @@ spec:
     - path:
         type: PathPrefix
         value: /mix2
-
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -150,7 +121,6 @@ spec:
     - path:
         type: PathPrefix
         value: /real
-
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -179,7 +149,6 @@ spec:
     - path:
         type: PathPrefix
         value: /llama
-
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -270,7 +239,6 @@ spec:
           defaultMode: 420
           name: plugins-config
         name: plugins-config-volume
-
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -327,7 +295,6 @@ spec:
           defaultMode: 420
           name: fake-vllm-script
         name: script
-
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -387,7 +354,6 @@ spec:
           defaultMode: 420
           name: fake-vllm-script
         name: script
-
 ---
 apiVersion: v1
 kind: Service
@@ -412,7 +378,6 @@ spec:
     app: tier2-mix-epp
   sessionAffinity: None
   type: ClusterIP
-
 ---
 apiVersion: v1
 kind: Service
@@ -434,7 +399,6 @@ spec:
     targetPort: 8000
   sessionAffinity: None
   type: ClusterIP
-
 ---
 apiVersion: v1
 kind: Service
@@ -456,8 +420,6 @@ spec:
     targetPort: 8080
   sessionAffinity: None
   type: ClusterIP
-
-
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
