@@ -457,3 +457,24 @@ spec:
   sessionAffinity: None
   type: ClusterIP
 
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: tier2-gateway
+  namespace: default
+spec:
+  gatewayClassName: aigw-run
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: tier2-envoy
+  listeners:
+  - allowedRoutes:
+      namespaces:
+        from: Same
+    name: http
+    port: 8080
+    protocol: HTTP
